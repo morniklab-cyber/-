@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f6feb">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>아웃바운드 스캐너 (실시간 바코드)</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --surface: #ffffff;
+    --fill: #eef0f4;
+    --text: #14171a;
+    --quiet: #5e6672;
+    --border: rgba(20, 23, 26, 0.10);
+    --accent: #1f6feb;
+    --accent-soft: #e8f0fe;
+    --ok: #137333;
+    --ok-soft: #e6f4ea;
+    --err: #c5221f;
+    --err-soft: #fce8e6;
+    --c2: #0f766e;
+    --c3: #b45309;
+    --c4: #7c3aed;
+    --c5: #be185d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115;
+      --surface: #181b21;
+      --fill: #242933;
+      --text: #f3f4f6;
+      --quiet: #9ca3af;
+      --border: rgba(255, 255, 255, 0.12);
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.16);
+      --ok: #56d364;
+      --ok-soft: rgba(86, 211, 100, 0.16);
+      --err: #ff7b72;
+      --err-soft: rgba(255, 123, 114, 0.16);
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 14px 14px 20px; }
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 10px; }
+  .top h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+  .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; white-space: nowrap; }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--fill); padding: 4px; border-radius: 14px; margin-bottom: 14px; }
+  .tab-btn {
+    border: 0; background: transparent; color: var(--quiet); font: inherit; font-weight: 700;
+    font-size: 14px; min-height: 44px; border-radius: 10px; cursor: pointer;
+  }
+  .tab-btn.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .card {
+    background: var(--surface); border-radius: 18px; padding: 16px;
+    margin-bottom: 12px; border: 1px solid var(--border);
+  }
+  .q-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .q-title { margin: 0; font-size: 16px; font-weight: 700; }
+  .q-req { font-size: 12px; color: var(--err); font-weight: 700; }
+  .q-opt { font-size: 12px; color: var(--quiet); font-weight: 600; }
+  .q-help { margin: 0 0 10px; font-size: 13px; color: var(--quiet); }
+  .chip-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .chip-grid-2 { grid-template-columns: repeat(2, 1fr); }
+  .chip-grid-5 { grid-template-columns: repeat(5, 1fr); }
+  .chip-btn {
+    border: 1.5px solid var(--border); background: var(--surface); color: var(--text);
+    font: inherit; font-size: 14px; font-weight: 600; min-height: 46px; padding: 8px 10px;
+    border-radius: 12px; cursor: pointer; transition: transform 100ms, background 100ms;
+  }
+  .chip-btn:active { transform: scale(0.97); }
+  .chip-btn.selected { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .text-input, textarea {
+    width: 100%; border: 1.5px solid var(--border); background: var(--bg); color: var(--text);
+    border-radius: 12px; padding: 12px; font: inherit; font-size: 15px; outline: none;
+  }
+  .text-input:focus, textarea:focus { border-color: var(--accent); }
+  textarea { min-height: 82px; resize: vertical; }
+  .scan-row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .btn-primary {
+    flex: 1; border: 0; background: var(--accent); color: #fff; font: inherit; font-weight: 700;
+    font-size: 15px; min-height: 48px; border-radius: 12px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn-secondary {
+    border: 1.5px solid var(--border); background: var(--fill); color: var(--text);
+    font: inherit; font-weight: 700; font-size: 14px; min-height: 48px; padding: 0 14px;
+    border-radius: 12px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .btn-primary:active, .btn-secondary:active { transform: scale(0.97); }
+  .btn-clear {
+    border: 0; background: var(--fill); color: var(--quiet); font: inherit; font-weight: 600;
+    font-size: 13px; min-height: 48px; padding: 0 12px; border-radius: 12px; cursor: pointer; display: none;
+  }
+  .btn-clear.show { display: inline-flex; align-items: center; }
+  .picked {
+    margin-top: 8px; padding: 10px 12px; border-radius: 12px;
+    background: var(--ok-soft); color: var(--ok); font-size: 13.5px; font-weight: 700; display: none;
+  }
+  .picked.show { display: block; }
+  .status { margin-top: 8px; font-size: 13px; color: var(--quiet); }
+  .status.ok { color: var(--ok); font-weight: 600; }
+  .status.err { color: var(--err); font-weight: 600; }
+  .suggest {
+    margin-top: 6px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+    background: var(--surface); display: none; max-height: 240px; overflow-y: auto;
+  }
+  .suggest.show { display: block; }
+  .suggest button {
+    width: 100%; border: 0; border-bottom: 1px solid var(--border); background: transparent;
+    color: var(--text); font: inherit; text-align: left; padding: 11px 12px; cursor: pointer;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  .suggest button:last-child { border-bottom: 0; }
+  .suggest .meta { font-size: 12px; color: var(--quiet); white-space: nowrap; }
+  .photo-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .photo-drop {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    border: 1.5px dashed var(--border); border-radius: 14px; padding: 18px; background: var(--bg);
+    cursor: pointer; text-align: center;
+  }
+  .photo-preview { display: none; margin-top: 10px; position: relative; }
+  .photo-preview.show { display: block; }
+  .photo-preview img { width: 100%; max-height: 240px; object-fit: cover; border-radius: 12px; display: block; }
+  .photo-del {
+    position: absolute; top: 8px; right: 8px; border: 0; background: rgba(0,0,0,0.65); color: #fff;
+    border-radius: 999px; min-height: 36px; padding: 0 12px; font-weight: 700; cursor: pointer;
+  }
+  .submit-bar {
+    position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    background: var(--surface); border-top: 1px solid var(--border); display: flex; justify-content: center; z-index: 20;
+  }
+  .submit-bar .btn-primary { max-width: 612px; width: 100%; }
+  /* Live Camera Modal */
+  .scanner-modal {
+    position: fixed; inset: 0; background: #000; z-index: 999; display: none;
+    flex-direction: column; justify-content: space-between;
+  }
+  .scanner-modal.open { display: flex; }
+  .scanner-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .scanner-overlay { position: relative; z-index: 2; padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; height: 100%; justify-content: space-between; }
+  .scanner-top { display: flex; justify-content: space-between; align-items: center; color: #fff; }
+  .scanner-close { border: 0; background: rgba(0,0,0,0.6); color: #fff; font: inherit; font-weight: 700; min-height: 44px; padding: 0 16px; border-radius: 999px; cursor: pointer; }
+  .scanner-frame-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .scanner-frame {
+    width: min(82vw, 320px); height: 150px; border: 3px solid #58a6ff; border-radius: 16px;
+    box-shadow: 0 0 0 9999px rgba(0,0,0,0.45); position: relative; overflow: hidden;
+  }
+  .scanner-line {
+    position: absolute; left: 10px; right: 10px; height: 2.5px; background: #ff453a;
+    box-shadow: 0 0 10px #ff453a; animation: scanline 1.6s ease-in-out infinite alternate;
+  }
+  @keyframes scanline { from { top: 18px; } to { top: 128px; } }
+  .scanner-hint { color: #fff; font-size: 14px; font-weight: 600; text-align: center; background: rgba(0,0,0,0.55); padding: 8px 14px; border-radius: 999px; }
+  .scanner-bottom { display: flex; justify-content: center; gap: 10px; }
+  /* Trends */
+  .hero { background: var(--accent); color: #fff; border-radius: 18px; padding: 18px; margin-bottom: 12px; }
+  .hero-num { font-size: 38px; font-weight: 800; line-height: 1.05; }
+  .hero-meta { display: flex; gap: 22px; margin-top: 12px; }
+  .hero-stat span { display: block; font-size: 12px; opacity: 0.85; }
+  .hero-stat strong { font-size: 18px; }
+  .bar-row { margin-bottom: 10px; }
+  .bar-row:last-child { margin-bottom: 0; }
+  .bar-lbl { display: flex; justify-content: space-between; font-size: 13.5px; margin-bottom: 4px; }
+  .bar-track { height: 10px; border-radius: 999px; background: var(--fill); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; background: var(--accent); }
+  .bar-fill.c2 { background: var(--c2); }
+  .bar-fill.c3 { background: var(--c3); }
+  .bar-fill.c4 { background: var(--c4); }
+  .bar-fill.c5 { background: var(--c5); }
+  .entry-item { border-bottom: 1px solid var(--border); padding: 12px 0; }
+  .entry-item:last-child { border-bottom: 0; }
+  .entry-top { display: flex; justify-content: space-between; font-weight: 700; gap: 8px; }
+  .entry-sub { font-size: 13px; color: var(--quiet); margin-top: 3px; }
+  .toast {
+    position: fixed; left: 50%; bottom: calc(82px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: #14171a; color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 14px;
+    font-weight: 600; z-index: 50; display: none; white-space: nowrap;
+  }
+  .toast.show { display: block; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>아웃바운드 스캐너</h1>
+    <span class="badge" id="catalogBadge">DB 507개</span>
+  </div>
+
+  <div class="tabs">
+    <button type="button" class="tab-btn active" data-tab="form">입력</button>
+    <button type="button" class="tab-btn" data-tab="trend">트렌드</button>
+    <button type="button" class="tab-btn" data-tab="list">내역</button>
+  </div>
+
+  <!-- FORM TAB -->
+  <section class="panel active" id="panel-form">
+    <!-- 이전 브랜드 · 실시간 바코드 스캔 -->
+    <div class="card">
+      <div class="q-head">
+        <h2 class="q-title">이전 브랜드 · 실시간 바코드 스캔</h2>
+        <span class="q-opt">선택</span>
+      </div>
+      <p class="q-help">크롬에서 열면 후면 카메라가 바로 켜져요. 스틱 바코드를 비추면 제품명과 <strong>주력 사용 기기</strong>까지 자동 체크돼요.</p>
+      <div class="scan-row">
+        <button type="button" class="btn-primary" id="openScannerBtn">📷 실시간 바코드 스캔</button>
+        <label class="btn-secondary" for="photoBarcodeFallback">촬영</label>
+        <button type="button" class="btn-clear" id="barcodeClearBtn">지우기</button>
+      </div>
+      <input class="photo-input" type="file" id="photoBarcodeFallback" accept="image/*" capture="environment">
+      <input type="text" class="text-input" id="prevBrandInput" placeholder="제품명 또는 바코드 숫자 검색 (예: 테리아, 말보로)">
+      <input type="text" class="text-input hidden" id="prevBarcodeInput" style="margin-top:8px;" placeholder="바코드 숫자">
+      <div class="status" id="barcodeStatus"></div>
+      <div class="picked" id="bcPicked"></div>
+      <div class="suggest" id="bcSuggest"></div>
+    </div>
+
+    <div class="card">
+      <div class="q-head"><h2 class="q-title">1. 기기종류</h2><span class="q-req">필수</span></div>
+      <div class="chip-grid chip-grid-2" id="deviceList"></div>
+    </div>
+
+    <div class="card">
+      <div class="q-head"><h2 class="q-title">2. 해당팀</h2><span class="q-req">필수</span></div>
+      <div class="chip-grid chip-grid-5" id="teamList"></div>
+    </div>
+
+    <div class="card">
+      <div class="q-head"><h2 class="q-title">3. 이미지</h2><span class="q-opt">선택 · 1장</span></div>
+      <p class="q-help"><strong>이름·전화번호·상세 주소·얼굴은 꼭 가리고 찍어 주세요.</strong></p>
+      <input class="photo-input" type="file" id="photoInput" accept="image/*" capture="environment">
+      <label class="photo-drop" for="photoInput" id="photoDrop">
+        <strong>사진 촬영 · 첨부하기</strong>
+        <span style="font-size:12px;color:var(--quiet);">자동으로 용량을 줄여 저장해요</span>
+      </label>
+      <div class="photo-preview" id="photoPreview">
+        <img id="photoPreviewImg" alt="첨부 사진">
+        <button type="button" class="photo-del" id="photoRemoveBtn">삭제</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="q-head"><h2 class="q-title">4. 연령대</h2><span class="q-req">필수</span></div>
+      <div class="chip-grid" id="ageList"></div>
+    </div>
+
+    <div class="card">
+      <div class="q-head"><h2 class="q-title">성별</h2><span class="q-opt">선택 · 비식별</span></div>
+      <div class="chip-grid" id="genderList"></div>
+    </div>
+
+    <div class="card">
+      <div class="q-head"><h2 class="q-title">일일 소비량</h2><span class="q-opt">선택</span></div>
+      <div class="chip-grid" id="usageList"></div>
+    </div>
+
+    <div class="card">
+      <div class="q-head"><h2 class="q-title">5. 현재 주력 사용 기기</h2><span class="q-req">필수 · 복수선택</span></div>
+      <div class="chip-grid chip-grid-2" id="currentList"></div>
+    </div>
+
+    <div class="card">
+      <div class="q-head"><h2 class="q-title">6. 추천인/방판</h2><span class="q-opt">선택</span></div>
+      <div class="chip-grid chip-grid-2" id="deliveryList"></div>
+    </div>
+
+    <div class="card">
+      <div class="q-head"><h2 class="q-title">상담 결과</h2><span class="q-opt">선택</span></div>
+      <div class="chip-grid chip-grid-2" id="resultList"></div>
+    </div>
+
+    <div class="card">
+      <div class="q-head"><h2 class="q-title">관심·구매 이유</h2><span class="q-opt">선택 · 복수선택</span></div>
+      <div class="chip-grid chip-grid-2" id="buyReasonList"></div>
+    </div>
+
+    <div class="card">
+      <div class="q-head"><h2 class="q-title">기존 제품 불편·전환 이유</h2><span class="q-opt">선택 · 복수선택</span></div>
+      <div class="chip-grid chip-grid-2" id="painPointList"></div>
+    </div>
+
+    <div class="card">
+      <div class="q-head"><h2 class="q-title">상권 유형</h2><span class="q-opt">선택</span></div>
+      <div class="chip-grid chip-grid-2" id="areaList"></div>
+    </div>
+
+    <div class="card">
+      <div class="q-head"><h2 class="q-title">7. 방문장소 (GPS)</h2><span class="q-opt">선택</span></div>
+      <div class="scan-row">
+        <button type="button" class="btn-secondary" style="flex:1;" id="gpsBtn">📍 현재 위치 좌표 가져오기</button>
+        <button type="button" class="btn-clear" id="gpsClearBtn">지우기</button>
+      </div>
+      <input type="text" class="text-input" id="locationInput" placeholder="예: 서대문역 2번 출구 앞">
+      <div class="status" id="gpsStatus"></div>
+    </div>
+
+    <div class="card">
+      <div class="q-head"><h2 class="q-title">현장 메모</h2><span class="q-opt">선택</span></div>
+      <textarea id="memoInput" placeholder="특이사항이나 고객 반응을 짧게 적어 주세요."></textarea>
+    </div>
+  </section>
+
+  <!-- TREND TAB -->
+  <section class="panel" id="panel-trend">
+    <div class="hero">
+      <div style="font-size:13px;opacity:0.9;">누적 수집 건수</div>
+      <div class="hero-num" id="heroTotal">0</div>
+      <div class="hero-meta">
+        <div class="hero-stat"><span>오늘</span><strong id="heroToday">0</strong></div>
+        <div class="hero-stat"><span>타사 전환</span><strong id="heroComp">0%</strong></div>
+        <div class="hero-stat"><span>구매 전환율</span><strong id="heroConv">0%</strong></div>
+      </div>
+    </div>
+    <div class="card"><h3 class="q-title" style="margin-bottom:10px;">기기종류</h3><div id="chartDevices"></div></div>
+    <div class="card"><h3 class="q-title" style="margin-bottom:10px;">현재 주력 사용 기기</h3><div id="chartCurrent"></div></div>
+    <div class="card"><h3 class="q-title" style="margin-bottom:10px;">상담 결과</h3><div id="chartResults"></div></div>
+    <div class="card"><h3 class="q-title" style="margin-bottom:10px;">연령대</h3><div id="chartAges"></div></div>
+    <div class="card"><h3 class="q-title" style="margin-bottom:10px;">성별</h3><div id="chartGenders"></div></div>
+    <div class="card"><h3 class="q-title" style="margin-bottom:10px;">관심·구매 이유</h3><div id="chartBuy"></div></div>
+    <div class="card"><h3 class="q-title" style="margin-bottom:10px;">불편·전환 이유</h3><div id="chartPain"></div></div>
+    <div class="card"><h3 class="q-title" style="margin-bottom:10px;">일일 소비량</h3><div id="chartUsage"></div></div>
+    <div class="card"><h3 class="q-title" style="margin-bottom:10px;">상권 유형</h3><div id="chartArea"></div></div>
+    <div class="card"><h3 class="q-title" style="margin-bottom:10px;">시간대별 반응</h3><div id="chartTime"></div></div>
+    <div class="card"><h3 class="q-title" style="margin-bottom:10px;">추천인/방판</h3><div id="chartDelivery"></div></div>
+    <div class="card"><h3 class="q-title" style="margin-bottom:10px;">팀별</h3><div id="chartTeams"></div></div>
+    <div class="card"><h3 class="q-title" style="margin-bottom:10px;">이전 브랜드 상위</h3><div id="chartBrands"></div></div>
+  </section>
+
+  <!-- LIST TAB -->
+  <section class="panel" id="panel-list">
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <strong id="listCount">0건 저장됨</strong>
+      <button type="button" class="btn-secondary" id="exportCsvBtn">엑셀(CSV) 다운로드</button>
+    </div>
+    <div class="card" id="entryListWrap">아직 저장된 내역이 없어요.</div>
+  </section>
+</div>
+
+<div class="submit-bar" id="submitBar">
+  <button type="button" class="btn-primary" id="submitBtn">제출하기</button>
+</div>
+
+<!-- LIVE BARCODE SCANNER MODAL -->
+<div class="scanner-modal" id="scannerModal">
+  <video class="scanner-video" id="scannerVideo" playsinline muted autoplay></video>
+  <div class="scanner-overlay">
+    <div class="scanner-top">
+      <strong>바코드 스캔</strong>
+      <button type="button" class="scanner-close" id="closeScannerBtn">닫기</button>
+    </div>
+    <div class="scanner-frame-wrap">
+      <div class="scanner-frame"><div class="scanner-line"></div></div>
+      <div class="scanner-hint" id="scannerHint">네모 안에 스틱 바코드를 맞춰 주세요</div>
+    </div>
+    <div class="scanner-bottom">
+      <button type="button" class="scanner-close" id="torchBtn">플래시</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const BASE_CATALOG = [{"barcode":"8801116062805","name":"한라산(NEW)","origin":"국산","date":"2026-09-30","device_type":"자사 궐련"},{"barcode":"8801116062768","name":"타임미드(NEW)","origin":"국산","date":"2026-09-30","device_type":"자사 궐련"},{"barcode":"8801116067893","name":"릴 토니노 람보르기니","origin":"국산","date":"2026-09-16","device_type":"자사 기기"},{"barcode":"8801116074488","name":"나우 러스트","origin":"국산","date":"2026-09-16","device_type":"자사 기기"},{"barcode":"8801116074440","name":"나우 블루","origin":"국산","date":"2026-09-16","device_type":"자사 기기"},{"barcode":"8801116074464","name":"나우 체인지","origin":"국산","date":"2026-09-16","device_type":"자사 기기"},{"barcode":"8801116074501","name":"나우 옐로우","origin":"국산","date":"2026-09-16","device_type":"자사 기기"},{"barcode":"8801116074860","name":"나우 코랄","origin":"국산","date":"2026-09-16","device_type":"자사 기기"},{"barcode":"8801116062683","name":"레종블루NEW(3㎎)","origin":"국산","date":"2026-09-02","device_type":"자사 궐련"},{"barcode":"8801116062720","name":"레종블랙NEW","origin":"국산","date":"2026-09-02","device_type":"자사 궐련"},{"barcode":"88025384","name":"에보 옐로우 옵션","origin":"외산","date":"2026-08-31","device_type":"타사 궐련"},{"barcode":"88025285","name":"에보 엠버","origin":"외산","date":"2026-08-31","device_type":"타사 궐련"},{"barcode":"88025292","name":"에보 아틱","origin":"외산","date":"2026-08-31","device_type":"타사 궐련"},{"barcode":"88025308","name":"에보 퍼플옵션","origin":"외산","date":"2026-08-31","device_type":"타사 궐련"},{"barcode":"88025322","name":"에보 그린 옵션","origin":"외산","date":"2026-08-31","device_type":"타사 궐련"},{"barcode":"88024646","name":"말보로 딥 블렌드 23","origin":"외산","date":"2026-08-27","device_type":"타사 궐련"},{"barcode":"88024639","name":"말보로 딥 블렌드 11","origin":"외산","date":"2026-08-27","device_type":"타사 궐련"},{"barcode":"88025490","name":"메비우스 아이스 트위스트 4mg","origin":"외산","date":"2026-08-06","device_type":"타사 궐련"},{"barcode":"88025483","name":"메비우스 아이스 트위스트 1mg","origin":"외산","date":"2026-08-06","device_type":"타사 궐련"},{"barcode":"8801116062829","name":"라일락(NEW)","origin":"국산","date":"2026-08-06","device_type":"자사 궐련"},{"barcode":"8801116062782","name":"디스 오리진(NEW)","origin":"국산","date":"2026-07-24","device_type":"자사 궐련"},{"barcode":"8801116071739","name":"보헴 쿠바나 맥스","origin":"국산","date":"2026-07-08","device_type":"자사 궐련"},{"barcode":"8801116068913","name":"에임 리믹스","origin":"국산","date":"2026-05-13","device_type":"자사 기기"},{"barcode":"8801116068937","name":"에임 아이스팟","origin":"국산","date":"2026-05-13","device_type":"자사 기기"},{"barcode":"8801116065165","name":"릴 에이블 3.0","origin":"국산","date":"2026-05-13","device_type":"자사 기기"},{"barcode":"8801116067596","name":"믹스 시가 컬렉션","origin":"국산","date":"2026-04-15","device_type":"자사 기기"},{"barcode":"8801116068128","name":"에임 체인지 업","origin":"국산","date":"2026-04-15","device_type":"자사 기기"},{"barcode":"8801116068142","name":"에임 쿨샷","origin":"국산","date":"2026-04-15","device_type":"자사 기기"},{"barcode":"8801116056934","name":"에쎄 히말라야 샤인","origin":"국산","date":"2026-03-26","device_type":"자사 궐련"},{"barcode":"8888075107495","name":"던힐뉴욕에디션3mg","origin":"외산","date":"2026-03-19","device_type":"타사 궐련"},{"barcode":"8888075107464","name":"던힐파리에디션3mg","origin":"외산","date":"2026-03-19","device_type":"타사 궐련"},{"barcode":"8888075082266","name":"던힐런던에디션1.5mg","origin":"외산","date":"2026-03-19","device_type":"타사 궐련"},{"barcode":"88024806","name":"테리아 샤인 펄","origin":"외산","date":"2026-03-05","device_type":"일루마"},{"barcode":"8801116010288","name":"보헴 파이프 스코티","origin":"국산","date":"2026-03-04","device_type":"자사 궐련"},{"barcode":"88024622","name":"말보로 비스타 화이트 업","origin":"외산","date":"2026-02-11","device_type":"타사 궐련"},{"barcode":"8801116046560","name":"레종이오니아썸머레드","origin":"국산","date":"2026-02-02","device_type":"자사 궐련"},{"barcode":"6942417227639","name":"SKE크리스탈(레몬)_전자담배","origin":"외산","date":"2026-01-24","device_type":"타사 궐련"},{"barcode":"6942417227622","name":"SKE크리스탈(콜라)_전자담배","origin":"외산","date":"2026-01-23","device_type":"타사 궐련"},{"barcode":"6942417229299","name":"SKE크리스탈(멘솔)_전자담배","origin":"외산","date":"2026-01-23","device_type":"타사 궐련"},{"barcode":"6942417227646","name":"SKE크리스탈(블루베리)_전자담배","origin":"외산","date":"2026-01-23","device_type":"타사 궐련"},{"barcode":"8801116059423","name":"호그스헤드6mg","origin":"국산","date":"2025-12-17","device_type":"자사 궐련"},{"barcode":"88024585","name":"메비우스 LBS 아이스바나2mg","origin":"외산","date":"2025-12-13","device_type":"타사 궐련"},{"barcode":"88024752","name":"테리아 트와일라잇 펄","origin":"외산","date":"2025-12-12","device_type":"일루마"},{"barcode":"88024769","name":"테리아 리비에라 펄","origin":"외산","date":"2025-12-12","device_type":"일루마"},{"barcode":"8801116006731","name":"토니노 람보르기니 아이스볼트GT","origin":"국산","date":"2025-12-11","device_type":"자사 궐련"},{"barcode":"8801116061280","name":"보헴 시가 시그니처 슈퍼슬림","origin":"국산","date":"2025-11-26","device_type":"자사 궐련"},{"barcode":"8801116058006","name":"액상 카트리지 플러스","origin":"국산","date":"2025-11-13","device_type":"자사 기기"},{"barcode":"88024363","name":"하이퍼용 네오 샤인 부스트","origin":"외산","date":"2025-10-31","device_type":"글로"},{"barcode":"8801116060573","name":"믹스 레드썸","origin":"국산","date":"2025-10-29","device_type":"자사 기기"},{"barcode":"8801116060535","name":"믹스 퍼플썸","origin":"국산","date":"2025-10-29","device_type":"자사 기기"},{"barcode":"8801116061181","name":"에임 리모","origin":"국산","date":"2025-09-30","device_type":"자사 기기"},{"barcode":"8801116052998","name":"릴 에이블 2.0 플러스","origin":"국산","date":"2025-09-30","device_type":"자사 기기"},{"barcode":"8801116054862","name":"에쎄 체인지 썬","origin":"국산","date":"2025-09-30","device_type":"자사 궐련"},{"barcode":"88024615","name":"말보로 화이트","origin":"외산","date":"2025-09-26","device_type":"타사 궐련"},{"barcode":"8801116058266","name":"레임 레귤러","origin":"국산","date":"2025-08-26","device_type":"자사 궐련"},{"barcode":"8801116058303","name":"레임 아이스","origin":"국산","date":"2025-08-26","device_type":"자사 궐련"},{"barcode":"8801116058327","name":"레임 아이스 미드","origin":"국산","date":"2025-08-26","device_type":"자사 궐련"},{"barcode":"8801116059003","name":"레임 벨벳","origin":"국산","date":"2025-08-26","device_type":"자사 궐련"},{"barcode":"8801116052011","name":"디스플러스(NEW)","origin":"국산","date":"2025-07-31","device_type":"자사 궐련"},{"barcode":"88024516","name":"메비우스LBS아이스피즈수퍼슬림","origin":"외산","date":"2025-07-31","device_type":"타사 궐련"},{"barcode":"8801116054107","name":"호그스헤드","origin":"국산","date":"2025-07-29","device_type":"자사 궐련"},{"barcode":"8888075097826","name":"뷰즈 고 슬림 펄 스파크","origin":"외산","date":"2025-07-21","device_type":"타사 궐련"},{"barcode":"8888075097796","name":"뷰즈 고 슬림 쿨 프레시","origin":"외산","date":"2025-07-21","device_type":"타사 궐련"},{"barcode":"8888075097949","name":"뷰즈 고 슬림 블라썸 스무스","origin":"외산","date":"2025-07-21","device_type":"타사 궐련"},{"barcode":"8888075097918","name":"뷰즈 고 슬림 퍼플 스무스","origin":"외산","date":"2025-07-21","device_type":"타사 궐련"},{"barcode":"88023434","name":"말보로 비스타 트로피컬 브리즈","origin":"외산","date":"2025-07-05","device_type":"타사 궐련"},{"barcode":"8801116055050","name":"에임 헤이즈","origin":"국산","date":"2025-06-25","device_type":"자사 기기"},{"barcode":"8801116056644","name":"믹스 아이스 모아","origin":"국산","date":"2025-05-26","device_type":"자사 기기"},{"barcode":"8801116051106","name":"에쎄 느와르","origin":"국산","date":"2025-04-17","device_type":"자사 궐련"},{"barcode":"8888075083867","name":"뷰즈 고 그린 스파크","origin":"외산","date":"2025-04-16","device_type":"타사 궐련"},{"barcode":"8888075083836","name":"뷰즈 고 콜드 프레시","origin":"외산","date":"2025-04-16","device_type":"타사 궐련"},{"barcode":"8888075083898","name":"뷰즈 고 퍼플 프레시","origin":"외산","date":"2025-04-16","device_type":"타사 궐련"},{"barcode":"8888075083980","name":"뷰즈 고 펄 프레시","origin":"외산","date":"2025-04-16","device_type":"타사 궐련"},{"barcode":"88024714","name":"센티아 클래식 골드","origin":"외산","date":"2025-04-16","device_type":"일루마"},{"barcode":"88024721","name":"센티아 클래식 실버","origin":"외산","date":"2025-04-16","device_type":"일루마"},{"barcode":"88024738","name":"센티아 클래식 퍼플","origin":"외산","date":"2025-04-16","device_type":"일루마"},{"barcode":"88024745","name":"센티아 클래식 그린","origin":"외산","date":"2025-04-16","device_type":"일루마"},{"barcode":"8801116050888","name":"믹스 보나썸","origin":"국산","date":"2025-03-13","device_type":"자사 기기"},{"barcode":"8801116046522","name":"레종이오니아미스틱퍼플","origin":"국산","date":"2025-02-13","device_type":"자사 궐련"},{"barcode":"77780569843","name":"삼양)말보로비스타트로피컬브리","origin":"외산","date":"2025-02-04","device_type":"타사 궐련"},{"barcode":"77780569850","name":"삼양)말보로비스타포레스트미스","origin":"외산","date":"2025-02-04","device_type":"타사 궐련"},{"barcode":"77780569867","name":"삼양)말보로비스타블로썸미스트","origin":"외산","date":"2025-02-04","device_type":"타사 궐련"},{"barcode":"77780569874","name":"삼양)말보로비스타가든스플래시","origin":"외산","date":"2025-02-04","device_type":"타사 궐련"},{"barcode":"77780569881","name":"삼양)말보로비스타썸머스플래시","origin":"외산","date":"2025-02-04","device_type":"타사 궐련"},{"barcode":"77780569898","name":"삼양)팔리아멘트수퍼슬림레드","origin":"외산","date":"2025-02-04","device_type":"타사 궐련"},{"barcode":"77780569904","name":"삼양)팔리아멘트수퍼슬림원","origin":"외산","date":"2025-02-04","device_type":"타사 궐련"},{"barcode":"77780569911","name":"삼양)팔리아멘트클리어피니쉬1","origin":"외산","date":"2025-02-04","device_type":"타사 궐련"},{"barcode":"77780569928","name":"삼양)하모니","origin":"외산","date":"2025-02-04","device_type":"타사 궐련"},{"barcode":"77780569935","name":"삼양)버지니아슬림골드","origin":"외산","date":"2025-02-04","device_type":"타사 궐련"},{"barcode":"77780569942","name":"삼양)버지니아슬림블루","origin":"외산","date":"2025-02-04","device_type":"타사 궐련"},{"barcode":"77780569959","name":"삼양)버지니아슬림원","origin":"외산","date":"2025-02-04","device_type":"타사 궐련"},{"barcode":"77780569966","name":"삼양)테리아러셋","origin":"외산","date":"2025-02-04","device_type":"일루마"},{"barcode":"77780569973","name":"삼양)테리아스탈링펄","origin":"외산","date":"2025-02-04","device_type":"일루마"},{"barcode":"77780569980","name":"삼양)테리아블랙옐로우","origin":"외산","date":"2025-02-04","device_type":"일루마"},{"barcode":"77780569997","name":"삼양)테리아블랙루비","origin":"외산","date":"2025-02-04","device_type":"일루마"},{"barcode":"8801116048250","name":"믹스 브린","origin":"국산","date":"2025-01-09","device_type":"자사 기기"},{"barcode":"88024189","name":"테리아 블랙 루비","origin":"외산","date":"2025-01-08","device_type":"일루마"},{"barcode":"8801116048298","name":"베이퍼스틱 트로피","origin":"국산","date":"2024-12-12","device_type":"자사 궐련"},{"barcode":"8801116048311","name":"에임 탱고","origin":"국산","date":"2024-12-12","device_type":"자사 기기"},{"barcode":"8801116046225","name":"보헴 시가 시그니처","origin":"국산","date":"2024-11-14","device_type":"자사 궐련"},{"barcode":"88023465","name":"말보로 비스타 썸머 스플래시","origin":"외산","date":"2024-11-13","device_type":"타사 궐련"},{"barcode":"8801116026043","name":"핏 체인지 유니크","origin":"국산","date":"2024-10-24","device_type":"자사 기기"},{"barcode":"8801116044559","name":"릴 에이블 2.0(코튼블루)","origin":"국산","date":"2024-09-19","device_type":"자사 기기"},{"barcode":"8801116044566","name":"릴 에이블 2.0(코지버건디)","origin":"국산","date":"2024-09-19","device_type":"자사 기기"},{"barcode":"8801116047000","name":"에임 시가리쉬","origin":"국산","date":"2024-09-19","device_type":"자사 기기"},{"barcode":"8801116047024","name":"리얼 써니스트","origin":"국산","date":"2024-09-19","device_type":"자사 궐련"},{"barcode":"8801116047048","name":"에임 아이스피크","origin":"국산","date":"2024-09-19","device_type":"자사 기기"},{"barcode":"8801116043873","name":"레종 휘바 아이스 툰드라","origin":"국산","date":"2024-08-22","device_type":"자사 궐련"},{"barcode":"88024608","name":"말보로 비스타 가든 스플래시","origin":"외산","date":"2024-08-21","device_type":"타사 궐련"},{"barcode":"8801116044467","name":"에임 블루밍","origin":"국산","date":"2024-07-04","device_type":"자사 기기"},{"barcode":"8801116044481","name":"에임 커플","origin":"국산","date":"2024-07-04","device_type":"자사 기기"},{"barcode":"8801116044443","name":"에임 아이스노우","origin":"국산","date":"2024-07-04","device_type":"자사 기기"},{"barcode":"88022123","name":"메비우스LBS옐로우수퍼슬림1mg","origin":"외산","date":"2024-07-01","device_type":"타사 궐련"},{"barcode":"88024295","name":"메비우스LBS시트로웨이브3mg","origin":"외산","date":"2024-07-01","device_type":"타사 궐련"},{"barcode":"8801116037377","name":"에쎄골든리프0.5mg","origin":"국산","date":"2024-06-13","device_type":"자사 궐련"},{"barcode":"88024196","name":"테리아 스탈링 펄","origin":"외산","date":"2024-06-12","device_type":"일루마"},{"barcode":"8801116042418","name":"에쎄 히말라야 윈터","origin":"국산","date":"2024-05-23","device_type":"자사 궐련"},{"barcode":"8801116042449","name":"보헴시가마스터쿠반재즈에디션","origin":"국산","date":"2024-05-23","device_type":"자사 궐련"},{"barcode":"77780538528","name":"삼양)테리아 썬펄","origin":"외산","date":"2024-05-13","device_type":"일루마"},{"barcode":"77780538535","name":"삼양)테리아 오아시스펄","origin":"외산","date":"2024-05-13","device_type":"일루마"},{"barcode":"77780538542","name":"삼양)테리아 아버펄","origin":"외산","date":"2024-05-13","device_type":"일루마"},{"barcode":"77780538559","name":"삼양)테리아 블랙그린","origin":"외산","date":"2024-05-13","device_type":"일루마"},{"barcode":"77780538566","name":"삼양)테리아 유젠","origin":"외산","date":"2024-05-13","device_type":"일루마"},{"barcode":"77780538573","name":"삼양)테리아 그린징","origin":"외산","date":"2024-05-13","device_type":"일루마"},{"barcode":"77780538580","name":"삼양)테리아 티크","origin":"외산","date":"2024-05-13","device_type":"일루마"},{"barcode":"8801116042890","name":"믹스 오라썸","origin":"국산","date":"2024-04-15","device_type":"자사 기기"},{"barcode":"8801116040124","name":"보헴 파이프 브리튼","origin":"국산","date":"2024-04-15","device_type":"자사 궐련"},{"barcode":"88023540","name":"테리아 아버 펄","origin":"외산","date":"2024-03-27","device_type":"일루마"},{"barcode":"8801116040360","name":"에쎄 체인지 슈팅레드","origin":"국산","date":"2024-03-04","device_type":"자사 궐련"},{"barcode":"8801116041299","name":"믹스 업투","origin":"국산","date":"2024-02-13","device_type":"자사 기기"},{"barcode":"8801116012596","name":"믹스 프렌치","origin":"국산","date":"2024-02-13","device_type":"자사 기기"},{"barcode":"88023489","name":"말보로 비스타 블러썸 미스트","origin":"외산","date":"2024-01-24","device_type":"타사 궐련"},{"barcode":"88023502","name":"테리아 블랙그린","origin":"외산","date":"2024-01-24","device_type":"일루마"},{"barcode":"88023038","name":"테리아 그린징","origin":"외산","date":"2024-01-24","device_type":"일루마"},{"barcode":"88023090","name":"테리아 유젠 웨이브","origin":"외산","date":"2024-01-24","device_type":"일루마"},{"barcode":"88023564","name":"테리아 썸머웨이브","origin":"외산","date":"2024-01-24","device_type":"일루마"},{"barcode":"77780526303","name":"릴하이브리드쿠폰할인(20,000원)","origin":"국산","date":"2023-12-26","device_type":"자사 기기"},{"barcode":"8801116032631","name":"릴 하이브리드 3.0(옐로우)","origin":"국산","date":"2023-12-01","device_type":"자사 기기"},{"barcode":"8801116032624","name":"릴 하이브리드 3.0(레드)","origin":"국산","date":"2023-12-01","device_type":"자사 기기"},{"barcode":"88024165","name":"테리아 러셋","origin":"외산","date":"2023-12-01","device_type":"일루마"},{"barcode":"88024158","name":"테리아 티크","origin":"외산","date":"2023-12-01","device_type":"일루마"},{"barcode":"8801116012480","name":"믹스 아이스","origin":"국산","date":"2023-11-17","device_type":"자사 기기"},{"barcode":"88024332","name":"네오 하이퍼부스트","origin":"외산","date":"2023-10-20","device_type":"글로"},{"barcode":"88024325","name":"네오 하이퍼퍼플부스트","origin":"외산","date":"2023-10-20","device_type":"글로"},{"barcode":"88024134","name":"테리아 오아시스펄","origin":"외산","date":"2023-10-20","device_type":"일루마"},{"barcode":"88024141","name":"테리아 썬펄","origin":"외산","date":"2023-10-20","device_type":"일루마"},{"barcode":"8801116037292","name":"믹스 블루썸","origin":"국산","date":"2023-09-27","device_type":"자사 기기"},{"barcode":"8801116006915","name":"에쎄스페셜골드0.5mg","origin":"국산","date":"2023-09-25","device_type":"자사 궐련"},{"barcode":"8801116036028","name":"레종이오니아아일랜드핑크","origin":"국산","date":"2023-09-11","device_type":"자사 궐련"},{"barcode":"8801116036066","name":"레종이오니아아쿠아그린","origin":"국산","date":"2023-09-11","device_type":"자사 궐련"},{"barcode":"88021140","name":"메비우스 LBS 스파클링","origin":"외산","date":"2023-08-07","device_type":"타사 궐련"},{"barcode":"88022536","name":"메비우스 LBS 선셋비치","origin":"외산","date":"2023-08-07","device_type":"타사 궐련"},{"barcode":"88023243","name":"메비우스 스카이블루 롱스","origin":"외산","date":"2023-08-07","device_type":"타사 궐련"},{"barcode":"8801116034543","name":"에임 그래뉼라 아이스 러시","origin":"국산","date":"2023-07-04","device_type":"자사 기기"},{"barcode":"8801116034567","name":"에임 베이퍼 스틱 크래시","origin":"국산","date":"2023-07-04","device_type":"자사 기기"},{"barcode":"8801116034192","name":"에쎄 체인지 쿨립스","origin":"국산","date":"2023-07-04","device_type":"자사 궐련"},{"barcode":"8801116025602","name":"에임 리얼 레귤러","origin":"국산","date":"2023-06-09","device_type":"자사 기기"},{"barcode":"8801116025626","name":"에임 리얼 아이스","origin":"국산","date":"2023-06-09","device_type":"자사 기기"},{"barcode":"8801116031221","name":"에임 카메오","origin":"국산","date":"2023-06-09","device_type":"자사 기기"},{"barcode":"8801116025657","name":"에임 그래뉼라 레귤러","origin":"국산","date":"2023-06-09","device_type":"자사 기기"},{"barcode":"8801116025671","name":"에임 그래뉼라 아이스","origin":"국산","date":"2023-05-04","device_type":"자사 기기"},{"barcode":"8801116025695","name":"에임 트와이스","origin":"국산","date":"2023-05-04","device_type":"자사 기기"},{"barcode":"8801116025718","name":"에임 베이퍼스틱 아이스더블","origin":"국산","date":"2023-05-04","device_type":"자사 기기"},{"barcode":"8801116031726","name":"디스 아프리카 하이하이","origin":"국산","date":"2023-05-02","device_type":"자사 궐련"},{"barcode":"8809666701748","name":"삼양)테리아 그린","origin":"외산","date":"2023-04-21","device_type":"일루마"},{"barcode":"8809666701724","name":"삼양)테리아 블루","origin":"외산","date":"2023-04-21","device_type":"일루마"},{"barcode":"8809666701847","name":"삼양)테리아 실버","origin":"외산","date":"2023-04-21","device_type":"일루마"},{"barcode":"8809666701823","name":"삼양)테리아 앰버","origin":"외산","date":"2023-04-21","device_type":"일루마"},{"barcode":"8809666701557","name":"삼양)테리아 퍼플 웨이브","origin":"외산","date":"2023-04-21","device_type":"일루마"},{"barcode":"8809666703131","name":"삼양)테리아 블랙 퍼플","origin":"외산","date":"2023-04-21","device_type":"일루마"},{"barcode":"88023045","name":"테리아 엠버","origin":"외산","date":"2023-04-07","device_type":"일루마"},{"barcode":"88023526","name":"테리아 블랙퍼플","origin":"외산","date":"2023-04-07","device_type":"일루마"},{"barcode":"88023021","name":"테리아 그린","origin":"외산","date":"2023-04-07","device_type":"일루마"},{"barcode":"8801116029914","name":"믹스 아이션","origin":"국산","date":"2023-04-07","device_type":"자사 기기"},{"barcode":"88023052","name":"테리아 실버","origin":"외산","date":"2023-03-14","device_type":"일루마"},{"barcode":"88023014","name":"테리아 블루","origin":"외산","date":"2023-03-14","device_type":"일루마"},{"barcode":"88021492","name":"테리아 퍼플웨이브","origin":"외산","date":"2023-03-14","device_type":"일루마"},{"barcode":"8801116030576","name":"에쎄 체인지 아이스폴","origin":"국산","date":"2023-03-09","device_type":"자사 궐련"},{"barcode":"8801116029389","name":"레종 리저브","origin":"국산","date":"2023-01-02","device_type":"자사 궐련"},{"barcode":"88021386","name":"메비우스 LBS 아이스스톰 5mg","origin":"외산","date":"2022-11-14","device_type":"타사 궐련"},{"barcode":"88022512","name":"메비우스 LBS 롱아일랜드 1mg","origin":"외산","date":"2022-11-14","device_type":"타사 궐련"},{"barcode":"88023229","name":"메비우스 LBS 맥스엘로우 1mg","origin":"외산","date":"2022-11-14","device_type":"타사 궐련"},{"barcode":"88023519","name":"히츠 블랙퍼플 셀렉션","origin":"외산","date":"2022-11-07","device_type":"일루마"},{"barcode":"8801116027415","name":"에쎄 이츠 버블퍼플","origin":"국산","date":"2022-10-28","device_type":"자사 궐련"},{"barcode":"8801116026197","name":"보헴 미니 로스트","origin":"국산","date":"2022-08-29","device_type":"자사 궐련"},{"barcode":"88023441","name":"말보로 비스타 포레스트 미스트","origin":"외산","date":"2022-07-12","device_type":"타사 궐련"},{"barcode":"88023977","name":"던힐파인컷 멜로크러쉬(부스트)","origin":"외산","date":"2022-07-12","device_type":"타사 궐련"},{"barcode":"88022611","name":"네오 프레시","origin":"외산","date":"2022-07-11","device_type":"글로"},{"barcode":"88022628","name":"네오 퍼플","origin":"외산","date":"2022-07-11","device_type":"글로"},{"barcode":"88022642","name":"네오 부스트","origin":"외산","date":"2022-07-11","device_type":"글로"},{"barcode":"8801116025251","name":"에쎄 이츠 딥브라운","origin":"국산","date":"2022-06-14","device_type":"자사 궐련"},{"barcode":"8801116015931","name":"믹스 아이스뱅","origin":"국산","date":"2022-04-25","device_type":"자사 기기"},{"barcode":"8801116024162","name":"레종 프렌치 썸","origin":"국산","date":"2022-04-25","device_type":"자사 궐련"},{"barcode":"8801116018482","name":"보헴 시가 카리브","origin":"국산","date":"2022-02-21","device_type":"자사 궐련"},{"barcode":"8801116021888","name":"에쎄 체인지 그램","origin":"국산","date":"2022-02-21","device_type":"자사 궐련"},{"barcode":"8801116022731","name":"보헴 시가 아이스핏","origin":"국산","date":"2022-02-21","device_type":"자사 기기"},{"barcode":"77780456594","name":"삼양)말보로비스타","origin":"외산","date":"2021-12-20","device_type":"타사 궐련"},{"barcode":"77780456600","name":"삼양)히츠 블랙퍼플","origin":"외산","date":"2021-12-20","device_type":"일루마"},{"barcode":"8801116014576","name":"에쎄 체인지 더블","origin":"국산","date":"2021-08-12","device_type":"자사 궐련"},{"barcode":"8801116019397","name":"레종 프렌치 아이스 블랑","origin":"국산","date":"2021-08-12","device_type":"자사 궐련"},{"barcode":"88023403","name":"말보로 비스타","origin":"외산","date":"2021-08-11","device_type":"타사 궐련"},{"barcode":"8801116016419","name":"믹스 콤보","origin":"국산","date":"2021-06-14","device_type":"자사 기기"},{"barcode":"88023151","name":"던힐 엑소틱 크러쉬","origin":"외산","date":"2021-05-11","device_type":"타사 궐련"},{"barcode":"8801116019045","name":"88리턴즈","origin":"국산","date":"2021-05-01","device_type":"자사 궐련"},{"barcode":"8801116015900","name":"에쎄체인지시크릿","origin":"국산","date":"2020-11-16","device_type":"자사 궐련"},{"barcode":"8801116012435","name":"믹스 믹스","origin":"국산","date":"2020-10-30","device_type":"자사 기기"},{"barcode":"8801116013234","name":"믹스 아이스더블 핏","origin":"국산","date":"2020-10-30","device_type":"자사 기기"},{"barcode":"8801116012176","name":"액상 카트리지","origin":"국산","date":"2020-10-30","device_type":"자사 기기"},{"barcode":"88022703","name":"던힐파인컷 멜로우크러쉬","origin":"외산","date":"2020-10-30","device_type":"타사 궐련"},{"barcode":"88022727","name":"던힐파인컷 트로피컬크러쉬","origin":"외산","date":"2020-10-30","device_type":"타사 궐련"},{"barcode":"88022819","name":"던힐 썸머크러쉬","origin":"외산","date":"2020-10-30","device_type":"타사 궐련"},{"barcode":"8801116017232","name":"핏체인지큐","origin":"국산","date":"2020-10-26","device_type":"자사 기기"},{"barcode":"88022666","name":"던힐디톨6mg_리뉴얼","origin":"외산","date":"2020-10-12","device_type":"타사 궐련"},{"barcode":"88022673","name":"던힐디톨3mg_리뉴얼","origin":"외산","date":"2020-10-12","device_type":"타사 궐련"},{"barcode":"88022680","name":"던힐디톨1mg_리뉴얼","origin":"외산","date":"2020-10-12","device_type":"타사 궐련"},{"barcode":"88022697","name":"던힐디톨프로스트_리뉴얼","origin":"외산","date":"2020-10-12","device_type":"타사 궐련"},{"barcode":"88022949","name":"던힐스위치6mg_리뉴얼","origin":"외산","date":"2020-10-12","device_type":"타사 궐련"},{"barcode":"88022963","name":"던힐스위치ONE_리뉴얼","origin":"외산","date":"2020-10-12","device_type":"타사 궐련"},{"barcode":"88021485","name":"히츠 유젠","origin":"외산","date":"2020-10-12","device_type":"일루마"},{"barcode":"8801116017027","name":"레종프렌치폴라","origin":"국산","date":"2020-08-24","device_type":"자사 궐련"},{"barcode":"88018744","name":"히츠 터코이즈 셀렉션","origin":"외산","date":"2020-07-15","device_type":"일루마"},{"barcode":"8801116016808","name":"디스아프리카 아이스쿨라","origin":"국산","date":"2020-07-15","device_type":"자사 궐련"},{"barcode":"77780400184","name":"삼양)말보로골드오리","origin":"외산","date":"2020-06-02","device_type":"타사 궐련"},{"barcode":"77780400191","name":"삼양)말보로미디엄","origin":"외산","date":"2020-06-02","device_type":"타사 궐련"},{"barcode":"77780400207","name":"삼양)말보로레드","origin":"외산","date":"2020-06-02","device_type":"타사 궐련"},{"barcode":"77780400214","name":"삼양)말보로골드실버","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400221","name":"삼양)말보로하이브리드5mg","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400238","name":"삼양)말보로하이브리드1mg","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400245","name":"삼양)말보로화이트후레쉬","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400252","name":"삼양)말보로블랙후레쉬","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400269","name":"삼양)말보로아이스블라스트6mg","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400276","name":"삼양)말보로아이스블라스트1mg","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400283","name":"삼양)말보로징퓨전더블","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400290","name":"삼양)팔리아멘트아쿠아5","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400306","name":"삼양)팔리아멘트아쿠아3","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400313","name":"삼양)팔리아멘트원","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400320","name":"삼양)팔리아멘트하이브리드5mg","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400337","name":"삼양)팔리아멘트하이브리드1mg","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400344","name":"삼양)팔리아멘트스플래쉬5","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400351","name":"삼양)라크원","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400368","name":"삼양)버지니아에스골드","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400375","name":"삼양)버지니아에스블루","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400382","name":"삼양)버지니아에스원","origin":"외산","date":"2020-06-01","device_type":"타사 궐련"},{"barcode":"77780400399","name":"삼양)히츠퍼플라벨","origin":"외산","date":"2020-06-01","device_type":"일루마"},{"barcode":"77780400405","name":"삼양)히츠그린라벨","origin":"외산","date":"2020-06-01","device_type":"일루마"},{"barcode":"77780400412","name":"삼양)히츠블루라벨","origin":"외산","date":"2020-06-01","device_type":"일루마"},{"barcode":"77780400429","name":"삼양)히츠실버라벨","origin":"외산","date":"2020-06-01","device_type":"일루마"},{"barcode":"77780400436","name":"삼양)히츠앰버라벨","origin":"외산","date":"2020-06-01","device_type":"일루마"},{"barcode":"77780400443","name":"삼양)히츠썸머브리즈","origin":"외산","date":"2020-06-01","device_type":"일루마"},{"barcode":"77780400450","name":"삼양)히츠그린징","origin":"외산","date":"2020-06-01","device_type":"일루마"},{"barcode":"77780400467","name":"삼양)히츠브론즈라벨","origin":"외산","date":"2020-06-01","device_type":"일루마"},{"barcode":"77780400474","name":"삼양)히츠골드셀렉션","origin":"외산","date":"2020-06-01","device_type":"일루마"},{"barcode":"8801116015580","name":"더원 스카이","origin":"국산","date":"2020-05-29","device_type":"자사 궐련"},{"barcode":"8801116015887","name":"에쎄 체인지 프로즌","origin":"국산","date":"2020-05-29","device_type":"자사 궐련"},{"barcode":"88022116","name":"메비우스 LBS 옐로우 3mg","origin":"외산","date":"2020-04-01","device_type":"타사 궐련"},{"barcode":"88022147","name":"메비우스 LBS 믹스그린 1mg","origin":"외산","date":"2020-04-01","device_type":"자사 기기"},{"barcode":"88018782","name":"팔리아멘트 하이브리드스플레시5","origin":"외산","date":"2020-02-06","device_type":"타사 궐련"},{"barcode":"8801116014996","name":"레종프렌치끌레오","origin":"국산","date":"2020-01-06","device_type":"자사 궐련"},{"barcode":"88018768","name":"히츠 썸머 브리즈","origin":"외산","date":"2019-10-07","device_type":"일루마"},{"barcode":"88018720","name":"히츠 골드 셀렉션","origin":"외산","date":"2019-07-01","device_type":"일루마"},{"barcode":"8801116013319","name":"에쎄 체인지 히말라야","origin":"국산","date":"2019-06-11","device_type":"자사 궐련"},{"barcode":"8801116012220","name":"보헴시가슬림핏스키니","origin":"국산","date":"2019-03-18","device_type":"자사 기기"},{"barcode":"8801116004829","name":"에쎄프레쏘1mg","origin":"국산","date":"2019-03-18","device_type":"자사 궐련"},{"barcode":"88021324","name":"메비우스 블루1mg","origin":"외산","date":"2019-03-18","device_type":"타사 궐련"},{"barcode":"88021331","name":"메비우스 옐로우1mg","origin":"외산","date":"2019-03-18","device_type":"타사 궐련"},{"barcode":"88021300","name":"세븐스타7mg","origin":"외산","date":"2019-03-18","device_type":"타사 궐련"},{"barcode":"88020051","name":"히츠 실버","origin":"외산","date":"2018-12-05","device_type":"일루마"},{"barcode":"88020044","name":"히츠 앰버","origin":"외산","date":"2018-12-05","device_type":"일루마"},{"barcode":"88020020","name":"히츠 그린","origin":"외산","date":"2018-12-05","device_type":"일루마"},{"barcode":"88020037","name":"히츠 블루","origin":"외산","date":"2018-12-05","device_type":"일루마"},{"barcode":"88020099","name":"히츠 퍼플","origin":"외산","date":"2018-12-05","device_type":"일루마"},{"barcode":"88018737","name":"히츠 그린징","origin":"외산","date":"2018-12-05","device_type":"일루마"},{"barcode":"88018713","name":"히츠 브론즈","origin":"외산","date":"2018-12-05","device_type":"일루마"},{"barcode":"88021713","name":"네오 프레시","origin":"외산","date":"2018-11-20","device_type":"글로"},{"barcode":"88021744","name":"네오부스트+","origin":"외산","date":"2018-11-20","device_type":"글로"},{"barcode":"88021720","name":"네오퍼플","origin":"외산","date":"2018-11-20","device_type":"글로"},{"barcode":"8801116011575","name":"핏체인지톡","origin":"국산","date":"2018-11-07","device_type":"자사 기기"},{"barcode":"8801116011599","name":"핏쿨샷","origin":"국산","date":"2018-11-07","device_type":"자사 기기"},{"barcode":"8801116011025","name":"레종프렌치라인","origin":"국산","date":"2018-08-29","device_type":"자사 궐련"},{"barcode":"8801116009459","name":"핏스파키","origin":"국산","date":"2018-07-25","device_type":"자사 기기"},{"barcode":"8801116010011","name":"에쎄체인지빙","origin":"국산","date":"2018-04-16","device_type":"자사 궐련"},{"barcode":"8801116009435","name":"핏체인지","origin":"국산","date":"2018-04-09","device_type":"자사 기기"},{"barcode":"8801116009572","name":"핏체인지업","origin":"국산","date":"2018-04-09","device_type":"자사 기기"},{"barcode":"8801116008490","name":"에쎄체인지린","origin":"국산","date":"2017-08-17","device_type":"자사 궐련"},{"barcode":"8801116008551","name":"디스아프리카아이스잭","origin":"국산","date":"2017-07-12","device_type":"자사 궐련"},{"barcode":"88021126","name":"메비우스 LSS V1 슈퍼슬림","origin":"외산","date":"2017-06-01","device_type":"타사 궐련"},{"barcode":"8801116008131","name":"레종 휘바","origin":"국산","date":"2017-04-19","device_type":"자사 궐련"},{"barcode":"88021119","name":"메비우스 LSS V5","origin":"외산","date":"2016-12-05","device_type":"타사 궐련"},{"barcode":"88020785","name":"메비우스 LSS 윈드블루 3MG","origin":"외산","date":"2016-11-23","device_type":"타사 궐련"},{"barcode":"88020792","name":"메비우스 LSS 원","origin":"외산","date":"2016-11-23","device_type":"타사 궐련"},{"barcode":"8801116007417","name":"보헴시가리브레5mg","origin":"국산","date":"2016-10-27","device_type":"자사 궐련"},{"barcode":"88020396","name":"던힐파인컷스위치","origin":"외산","date":"2016-10-24","device_type":"타사 궐련"},{"barcode":"88020419","name":"던힐파인컷부스트","origin":"외산","date":"2016-10-24","device_type":"타사 궐련"},{"barcode":"88019918","name":"필리아멘트수퍼슬림레드5mg","origin":"외산","date":"2016-10-04","device_type":"타사 궐련"},{"barcode":"88019154","name":"메비우스 LBS 퍼플","origin":"외산","date":"2016-09-19","device_type":"타사 궐련"},{"barcode":"8801116007394","name":"디스 아프리카 마파초","origin":"국산","date":"2016-08-30","device_type":"자사 궐련"},{"barcode":"8801116007257","name":"에쎄 체인지UP","origin":"국산","date":"2016-08-16","device_type":"자사 궐련"},{"barcode":"88019116","name":"메비우스 E-스타일 6","origin":"외산","date":"2016-07-15","device_type":"타사 궐련"},{"barcode":"88019987","name":"말보로 제로애디티브","origin":"외산","date":"2016-07-15","device_type":"타사 궐련"},{"barcode":"8801116007172","name":"레종프랜치요고","origin":"국산","date":"2016-07-04","device_type":"자사 궐련"},{"barcode":"88019789","name":"던힐스위치6mg","origin":"외산","date":"2016-07-04","device_type":"타사 궐련"},{"barcode":"88019765","name":"던힐스위치ONE","origin":"외산","date":"2016-07-04","device_type":"타사 궐련"},{"barcode":"88020761","name":"메비우스 오리지널","origin":"외산","date":"2016-06-14","device_type":"타사 궐련"},{"barcode":"88020747","name":"메비우스 스카이블루(곽)","origin":"외산","date":"2016-06-14","device_type":"타사 궐련"},{"barcode":"88020730","name":"메비우스 스카이블루(팩)","origin":"외산","date":"2016-06-14","device_type":"타사 궐련"},{"barcode":"88020754","name":"메비우스 윈드블루","origin":"외산","date":"2016-06-14","device_type":"타사 궐련"},{"barcode":"88019963","name":"말보로징퓨전더블","origin":"외산","date":"2016-05-09","device_type":"타사 궐련"},{"barcode":"8801116006830","name":"레종프랜치블랙","origin":"국산","date":"2016-01-19","device_type":"자사 궐련"},{"barcode":"88019109","name":"메비우스 E-스타일 3","origin":"외산","date":"2015-07-15","device_type":"타사 궐련"},{"barcode":"8801116006694","name":"레종아이스팟","origin":"국산","date":"2015-06-01","device_type":"자사 궐련"},{"barcode":"88019192","name":"카멜수퍼슬림이볼루션1mg","origin":"외산","date":"2015-06-01","device_type":"타사 궐련"},{"barcode":"88019185","name":"카멜수퍼슬림이볼루션3mg","origin":"외산","date":"2015-06-01","device_type":"타사 궐련"},{"barcode":"88019123","name":"메비우스 LSS옵션 에보원","origin":"외산","date":"2015-04-22","device_type":"타사 궐련"},{"barcode":"8801116006403","name":"디스아프리카몰라","origin":"국산","date":"2015-04-08","device_type":"자사 궐련"},{"barcode":"8801116006519","name":"보헴시가슬림핏(화이트)","origin":"국산","date":"2015-03-05","device_type":"자사 기기"},{"barcode":"8801116006533","name":"보헴시가슬림핏(브라운)","origin":"국산","date":"2015-03-05","device_type":"자사 기기"},{"barcode":"88018188","name":"던힐디톨6mg","origin":"외산","date":"2015-02-13","device_type":"타사 궐련"},{"barcode":"88018201","name":"던힐디톨3mg","origin":"외산","date":"2015-02-13","device_type":"타사 궐련"},{"barcode":"88018225","name":"던힐디톨1mg","origin":"외산","date":"2015-02-13","device_type":"타사 궐련"},{"barcode":"88018249","name":"던힐디톨프로스트","origin":"외산","date":"2015-02-13","device_type":"타사 궐련"},{"barcode":"88018478","name":"던힐쿨6mg","origin":"외산","date":"2015-02-13","device_type":"타사 궐련"},{"barcode":"88018492","name":"던힐쿨One","origin":"외산","date":"2015-02-13","device_type":"타사 궐련"},{"barcode":"88018515","name":"던힐파인컷스위치1mg","origin":"외산","date":"2015-02-13","device_type":"타사 궐련"},{"barcode":"88019468","name":"로스만스프리마(구 보그)","origin":"외산","date":"2015-02-13","device_type":"타사 궐련"},{"barcode":"88019475","name":"켄트화이트1mg","origin":"외산","date":"2015-02-13","device_type":"타사 궐련"},{"barcode":"88019499","name":"켄트블루1mg","origin":"외산","date":"2015-02-13","device_type":"타사 궐련"},{"barcode":"88019482","name":"켄트0.5mg","origin":"외산","date":"2015-02-13","device_type":"타사 궐련"},{"barcode":"8801116006175","name":"에쎄수명작","origin":"국산","date":"2014-08-21","device_type":"자사 궐련"},{"barcode":"8801116006007","name":"에쎄체인지W","origin":"국산","date":"2014-07-23","device_type":"자사 궐련"},{"barcode":"88011882","name":"버지니아S블루","origin":"외산","date":"2014-07-23","device_type":"타사 궐련"},{"barcode":"88013169","name":"버지니아S원","origin":"외산","date":"2014-07-23","device_type":"타사 궐련"},{"barcode":"8801116005550","name":"보헴시가쉐이크","origin":"국산","date":"2014-07-22","device_type":"자사 궐련"},{"barcode":"8801116006076","name":"더원체인지","origin":"국산","date":"2014-07-22","device_type":"자사 궐련"},{"barcode":"77780109827","name":"보그0.3mg(3500)","origin":"외산","date":"2014-06-26","device_type":"타사 궐련"},{"barcode":"88018140","name":"던힐엑소틱6mg","origin":"외산","date":"2014-06-26","device_type":"타사 궐련"},{"barcode":"88018164","name":"던힐크리스프6mg","origin":"외산","date":"2014-06-26","device_type":"타사 궐련"},{"barcode":"8801116006052","name":"레종썬프레쏘","origin":"국산","date":"2014-06-24","device_type":"자사 궐련"},{"barcode":"7350028111183","name":"도스후레쉬화이트12900","origin":"외산","date":"2014-05-01","device_type":"타사 궐련"},{"barcode":"0025900215965","name":"츄리)블랙스톤체리시가","origin":"외산","date":"2013-12-03","device_type":"타사 궐련"},{"barcode":"0025900215385","name":"츄리)스위셔포도시가","origin":"외산","date":"2013-12-03","device_type":"타사 궐련"},{"barcode":"025900211219","name":"츄리)킹에드워드시가","origin":"외산","date":"2013-12-03","device_type":"타사 궐련"},{"barcode":"5411741694017","name":"츄리)바닐라필링스시가","origin":"외산","date":"2013-12-03","device_type":"타사 궐련"},{"barcode":"54129009","name":"츄리)하이클라스시가","origin":"외산","date":"2013-12-03","device_type":"타사 궐련"},{"barcode":"8720400074389","name":"츄리)코로나디럭스시가","origin":"외산","date":"2013-12-03","device_type":"타사 궐련"},{"barcode":"8720400010240","name":"츄리)카페크림필터팁시가","origin":"외산","date":"2013-12-03","device_type":"타사 궐련"},{"barcode":"8720400100743","name":"츄리)카페크림아로마시가","origin":"외산","date":"2013-12-03","device_type":"타사 궐련"},{"barcode":"7623500115918","name":"츄리)다비도프클럽시가","origin":"외산","date":"2013-12-03","device_type":"타사 궐련"},{"barcode":"7623500289930","name":"츄리)다비도프3*3시가","origin":"외산","date":"2013-12-03","device_type":"타사 궐련"},{"barcode":"4012922835048","name":"츄리)바스도프레드","origin":"외산","date":"2013-12-03","device_type":"타사 궐련"},{"barcode":"4012922835017","name":"츄리)바스도프브라운","origin":"외산","date":"2013-12-03","device_type":"타사 궐련"},{"barcode":"88017693","name":"팔리아멘트 하이브리드 1mg","origin":"외산","date":"2013-11-28","device_type":"타사 궐련"},{"barcode":"88017617","name":"말보로아이스블라스트원1mg","origin":"외산","date":"2013-11-28","device_type":"타사 궐련"},{"barcode":"8801116005598","name":"에쎄골든리프1mg","origin":"국산","date":"2013-11-27","device_type":"자사 궐련"},{"barcode":"8801116005574","name":"에쎄체인지4mg","origin":"국산","date":"2013-11-13","device_type":"자사 궐련"},{"barcode":"5704420007919","name":"팝 넘버나인 미니 화이트","origin":"외산","date":"2013-11-13","device_type":"타사 궐련"},{"barcode":"77780035393","name":"던힐스위치 6mg","origin":"외산","date":"2013-10-16","device_type":"타사 궐련"},{"barcode":"77780035409","name":"던힐스위치 ONE","origin":"외산","date":"2013-10-16","device_type":"타사 궐련"},{"barcode":"8801116005338","name":"레종아이스프레쏘","origin":"국산","date":"2013-09-10","device_type":"자사 궐련"},{"barcode":"8801116005314","name":"에쎄체인지1mg","origin":"국산","date":"2013-09-10","device_type":"자사 궐련"},{"barcode":"8801116005451","name":"디스아프리카룰라","origin":"국산","date":"2013-09-10","device_type":"자사 궐련"},{"barcode":"4902210234106","name":"메비우스LSS라이트6mg","origin":"외산","date":"2013-07-17","device_type":"타사 궐련"},{"barcode":"88017648","name":"말보로하이브리드 1","origin":"외산","date":"2013-07-11","device_type":"타사 궐련"},{"barcode":"88017655","name":"말보로하이브리드 5","origin":"외산","date":"2013-07-11","device_type":"타사 궐련"},{"barcode":"5704420007520","name":"오프로드 레드 화이트 7300","origin":"외산","date":"2013-07-02","device_type":"타사 궐련"},{"barcode":"5704420007506","name":"오프로드 베이지 화이트7300","origin":"외산","date":"2013-07-02","device_type":"타사 궐련"},{"barcode":"5704420007704","name":"썬더 프로시티드 화이트7800","origin":"외산","date":"2013-07-02","device_type":"타사 궐련"},{"barcode":"46087980","name":"윈스톤XS라이트","origin":"외산","date":"2013-02-21","device_type":"타사 궐련"},{"barcode":"4033100037672","name":"윈스톤엑스타일라이트","origin":"외산","date":"2013-02-21","device_type":"타사 궐련"},{"barcode":"46108388","name":"윈스톤XS마이크로수퍼라이트","origin":"외산","date":"2013-02-21","device_type":"타사 궐련"},{"barcode":"8801116004652","name":"보헴시가미니1mg","origin":"국산","date":"2013-02-20","device_type":"자사 궐련"},{"barcode":"8801116004676","name":"보헴시가미니5mg","origin":"국산","date":"2013-02-20","device_type":"자사 궐련"},{"barcode":"40329178","name":"카멜슈퍼라이트","origin":"외산","date":"2013-01-09","device_type":"타사 궐련"},{"barcode":"8801116004614","name":"레종카페1MG","origin":"국산","date":"2012-11-26","device_type":"자사 궐련"},{"barcode":"8801116004638","name":"토니노 람보르기니 아이스볼트","origin":"국산","date":"2012-11-26","device_type":"자사 궐련"},{"barcode":"88017624","name":"팔리아멘트 하이브리드 5mg","origin":"외산","date":"2012-10-12","device_type":"타사 궐련"},{"barcode":"88014166","name":"보그아롬S","origin":"외산","date":"2012-10-03","device_type":"타사 궐련"},{"barcode":"88017846","name":"럭키스트라이크클릭앤롤후레쉬","origin":"외산","date":"2012-10-03","device_type":"타사 궐련"},{"barcode":"88017419","name":"파인컷슬림1mg","origin":"외산","date":"2012-10-03","device_type":"타사 궐련"},{"barcode":"88017747","name":"던힐스위치블랙","origin":"외산","date":"2012-10-03","device_type":"타사 궐련"},{"barcode":"8801116002825","name":"레종프레소6MG","origin":"국산","date":"2012-08-20","device_type":"자사 궐련"},{"barcode":"8801116004553","name":"에쎄센스아이스큐브","origin":"국산","date":"2012-07-23","device_type":"자사 궐련"},{"barcode":"8801116003921","name":"보헴시가쿠바나1㎎","origin":"국산","date":"2012-06-07","device_type":"자사 궐련"},{"barcode":"8801116003907","name":"보헴시가쿠바나더블","origin":"국산","date":"2012-06-07","device_type":"자사 궐련"},{"barcode":"4006396078339","name":"츄리)하비스트(수입담배)","origin":"외산","date":"2012-06-01","device_type":"타사 궐련"},{"barcode":"4006396079404","name":"츄리)스프링워터(수입담배)","origin":"외산","date":"2012-06-01","device_type":"타사 궐련"},{"barcode":"8801116003983","name":"토니노 람보르기니6","origin":"국산","date":"2012-05-17","device_type":"자사 궐련"},{"barcode":"8801116004003","name":"토니노 람보르기니8","origin":"국산","date":"2012-05-17","device_type":"자사 궐련"},{"barcode":"88017297","name":"럭키스트라이크(6㎎)","origin":"외산","date":"2012-05-07","device_type":"타사 궐련"},{"barcode":"88017389","name":"럭키스트라이크(8㎎)","origin":"외산","date":"2012-05-07","device_type":"타사 궐련"},{"barcode":"8801116003945","name":"레종에어로(1㎎)","origin":"국산","date":"2012-03-30","device_type":"자사 궐련"},{"barcode":"8801116003969","name":"레종에어로(5㎎)","origin":"국산","date":"2012-03-30","device_type":"자사 궐련"},{"barcode":"8801116003556","name":"에쎄아이스1㎎","origin":"국산","date":"2012-02-17","device_type":"자사 궐련"},{"barcode":"40329055","name":"카멜(필터)","origin":"외산","date":"2012-01-18","device_type":"타사 궐련"},{"barcode":"40329086","name":"카멜블루","origin":"외산","date":"2012-01-18","device_type":"타사 궐련"},{"barcode":"8801116003679","name":"에쎄센스(1㎎)","origin":"국산","date":"2012-01-16","device_type":"자사 궐련"},{"barcode":"8801116003693","name":"에쎄센스(5㎎)","origin":"국산","date":"2012-01-16","device_type":"자사 궐련"},{"barcode":"8801116003594","name":"레종피버","origin":"국산","date":"2011-10-17","device_type":"자사 궐련"},{"barcode":"88017181","name":"말보로골드터치","origin":"외산","date":"2011-07-20","device_type":"타사 궐련"},{"barcode":"8801116003297","name":"보헴쿠바나NO.6","origin":"국산","date":"2011-06-09","device_type":"자사 궐련"},{"barcode":"8801116003396","name":"더원에티팩","origin":"국산","date":"2011-06-09","device_type":"자사 궐련"},{"barcode":"8801116003204","name":"디스리얼","origin":"국산","date":"2011-05-02","device_type":"자사 궐련"},{"barcode":"8801116003259","name":"디스와일드","origin":"국산","date":"2011-05-02","device_type":"자사 궐련"},{"barcode":"8801116002986","name":"보헴시가NO.3","origin":"국산","date":"2011-04-27","device_type":"자사 궐련"},{"barcode":"88017174","name":"말보로아이스블라스트","origin":"외산","date":"2011-04-12","device_type":"타사 궐련"},{"barcode":"88014463","name":"팔리아멘트 아쿠아3","origin":"외산","date":"2011-04-12","device_type":"타사 궐련"},{"barcode":"8801116002467","name":"더원임팩트","origin":"국산","date":"2011-03-24","device_type":"자사 궐련"},{"barcode":"8801116002191","name":"다비도프리치블루","origin":"국산","date":"2011-02-22","device_type":"자사 궐련"},{"barcode":"49401196","name":"메비우스 오리지널","origin":"외산","date":"2011-02-22","device_type":"타사 궐련"},{"barcode":"8801116002665","name":"엔츠1MG","origin":"국산","date":"2010-12-10","device_type":"자사 궐련"},{"barcode":"8801116002689","name":"엔츠6MG","origin":"국산","date":"2010-12-10","device_type":"자사 궐련"},{"barcode":"8801116002498","name":"에쎄엣지아이스포인트","origin":"국산","date":"2010-10-15","device_type":"자사 궐련"},{"barcode":"70280630","name":"켄트HD","origin":"외산","date":"2010-10-07","device_type":"타사 궐련"},{"barcode":"70280647","name":"켄트클릭6mg","origin":"외산","date":"2010-10-07","device_type":"타사 궐련"},{"barcode":"4902210234502","name":"메비우스 LSS원그린","origin":"외산","date":"2010-09-02","device_type":"타사 궐련"},{"barcode":"8801116002528","name":"레종팝","origin":"국산","date":"2010-08-26","device_type":"자사 궐련"},{"barcode":"8801116002153","name":"다비도프클래식","origin":"국산","date":"2010-06-11","device_type":"자사 궐련"},{"barcode":"70266580","name":"말보로블랙멘솔","origin":"외산","date":"2010-04-29","device_type":"타사 궐련"},{"barcode":"8801116002009","name":"에쎄엣지1MG","origin":"국산","date":"2010-02-26","device_type":"자사 궐련"},{"barcode":"8801116002023","name":"에쎄엣지5MG","origin":"국산","date":"2010-02-26","device_type":"자사 궐련"},{"barcode":"8801116002108","name":"에쎄스페셜골드1mg","origin":"국산","date":"2010-01-29","device_type":"자사 궐련"},{"barcode":"88016429","name":"던힐라이트블랙","origin":"외산","date":"2009-08-20","device_type":"타사 궐련"},{"barcode":"88016399","name":"던힐프리즈","origin":"외산","date":"2009-08-20","device_type":"타사 궐련"},{"barcode":"8801116001965","name":"심플에이스1MG","origin":"국산","date":"2009-08-20","device_type":"자사 궐련"},{"barcode":"8801116001545","name":"심플에이스5MG","origin":"국산","date":"2009-08-20","device_type":"자사 궐련"},{"barcode":"70233674","name":"던힐파인컷1MG프로스트","origin":"외산","date":"2009-07-23","device_type":"타사 궐련"},{"barcode":"8801116001637","name":"와이블랑1MG","origin":"국산","date":"2009-04-08","device_type":"자사 궐련"},{"barcode":"8801116001644","name":"와이루즈3MG","origin":"국산","date":"2009-04-08","device_type":"자사 궐련"},{"barcode":"8801116001712","name":"에쎄수0.1","origin":"국산","date":"2009-01-07","device_type":"자사 궐련"},{"barcode":"88014555","name":"던힐0.1MG","origin":"외산","date":"2008-12-03","device_type":"타사 궐련"},{"barcode":"88015712","name":"던힐파인컷0.1MG","origin":"외산","date":"2008-10-15","device_type":"타사 궐련"},{"barcode":"8801116001675","name":"블랙잭","origin":"국산","date":"2008-10-01","device_type":"자사 궐련"},{"barcode":"4902210222301","name":"메비우스 LSS 3MG","origin":"외산","date":"2008-10-01","device_type":"타사 궐련"},{"barcode":"8801116001613","name":"더원화이트0.1","origin":"국산","date":"2008-08-28","device_type":"자사 궐련"},{"barcode":"88017235","name":"던힐프로스트","origin":"외산","date":"2008-08-20","device_type":"타사 궐련"},{"barcode":"88014128","name":"던힐파인컷1MG","origin":"외산","date":"2008-08-20","device_type":"타사 궐련"},{"barcode":"88014142","name":"던힐파인컷수프림","origin":"외산","date":"2008-08-20","device_type":"타사 궐련"},{"barcode":"88013268","name":"던힐보그1MG","origin":"외산","date":"2008-08-20","device_type":"타사 궐련"},{"barcode":"88017211","name":"던힐3MG","origin":"외산","date":"2008-08-01","device_type":"타사 궐련"},{"barcode":"8801116001576","name":"본","origin":"국산","date":"2008-05-28","device_type":"자사 궐련"},{"barcode":"88011752","name":"말보로멘솔화이트후레쉬","origin":"외산","date":"2008-05-14","device_type":"타사 궐련"},{"barcode":"88013510","name":"말보로플라보플러스원","origin":"외산","date":"2008-05-14","device_type":"타사 궐련"},{"barcode":"49400762","name":"메비우스 스카이블루(팩)","origin":"외산","date":"2008-04-01","device_type":"타사 궐련"},{"barcode":"4902210213606","name":"메비우스 라이트라운드박스","origin":"외산","date":"2008-04-01","device_type":"타사 궐련"},{"barcode":"4902210213804","name":"메비우스 슈퍼라이트라운드박스","origin":"외산","date":"2008-04-01","device_type":"타사 궐련"},{"barcode":"4902210215907","name":"마일드세븐원","origin":"외산","date":"2008-04-01","device_type":"타사 궐련"},{"barcode":"4902210219509","name":"메비우스 LSS원","origin":"외산","date":"2008-04-01","device_type":"타사 궐련"},{"barcode":"01239730","name":"셀렘라이트","origin":"외산","date":"2008-04-01","device_type":"타사 궐련"},{"barcode":"08034938","name":"셀렘원","origin":"외산","date":"2008-04-01","device_type":"타사 궐련"},{"barcode":"88011721","name":"말보로미디엄","origin":"외산","date":"2008-03-21","device_type":"타사 궐련"},{"barcode":"88011707","name":"말보로레드","origin":"외산","date":"2008-02-22","device_type":"타사 궐련"},{"barcode":"88011745","name":"말보로골드오리지날","origin":"외산","date":"2008-02-22","device_type":"타사 궐련"},{"barcode":"88012407","name":"말보로실버","origin":"외산","date":"2008-02-22","device_type":"타사 궐련"},{"barcode":"88013121","name":"팔리아멘트 아쿠아5","origin":"외산","date":"2008-02-22","device_type":"타사 궐련"},{"barcode":"88013114","name":"팔리아멘트원","origin":"외산","date":"2008-02-22","device_type":"타사 궐련"},{"barcode":"88011844","name":"라크하모니(구프리미엄원)","origin":"외산","date":"2008-02-22","device_type":"타사 궐련"},{"barcode":"88011851","name":"버지니아슬림골드","origin":"외산","date":"2008-02-22","device_type":"타사 궐련"},{"barcode":"88011776","name":"버지니아수퍼슬림레드","origin":"외산","date":"2008-02-22","device_type":"타사 궐련"},{"barcode":"8801116001392","name":"에쎄골든리프3mg","origin":"국산","date":"2008-01-31","device_type":"자사 궐련"},{"barcode":"8801116001279","name":"보헴시가NO.1","origin":"국산","date":"2007-08-27","device_type":"자사 궐련"},{"barcode":"8801116001293","name":"보헴시가NO.6","origin":"국산","date":"2007-08-27","device_type":"자사 궐련"},{"barcode":"8801116001316","name":"에쎄블렌디3","origin":"국산","date":"2007-07-25","device_type":"자사 궐련"},{"barcode":"8801116001194","name":"에쎄수0.5","origin":"국산","date":"2007-05-01","device_type":"자사 궐련"},{"barcode":"8801116001095","name":"클라우드9(1MG)","origin":"국산","date":"2006-12-11","device_type":"자사 궐련"},{"barcode":"70142709","name":"클라우드9(할)","origin":"국산","date":"2006-09-14","device_type":"자사 궐련"},{"barcode":"8801116001033","name":"더원오렌지0.5","origin":"국산","date":"2006-09-11","device_type":"자사 궐련"},{"barcode":"8801116000913","name":"레종블랙","origin":"국산","date":"2006-04-25","device_type":"자사 궐련"},{"barcode":"8801116000937","name":"에쎄수","origin":"국산","date":"2006-04-03","device_type":"자사 궐련"},{"barcode":"8801116000654","name":"엔츠3.5MG","origin":"국산","date":"2005-12-14","device_type":"자사 궐련"},{"barcode":"8801116000593","name":"에쎄스페셜골드","origin":"국산","date":"2005-11-20","device_type":"자사 궐련"},{"barcode":"88012148","name":"더원그린","origin":"국산","date":"2005-09-22","device_type":"자사 궐련"},{"barcode":"88006710","name":"라일락멘솔","origin":"국산","date":"2005-07-01","device_type":"자사 궐련"},{"barcode":"88003696","name":"라일락","origin":"국산","date":"2005-06-30","device_type":"자사 궐련"},{"barcode":"88006727","name":"장미","origin":"국산","date":"2005-06-30","device_type":"자사 궐련"},{"barcode":"70122817","name":"레종후레쉬(할인.)","origin":"국산","date":"2005-06-16","device_type":"자사 궐련"},{"barcode":"88003610","name":"장미","origin":"국산","date":"2005-01-01","device_type":"자사 궐련"},{"barcode":"88003597","name":"라일락","origin":"국산","date":"2005-01-01","device_type":"자사 궐련"},{"barcode":"10067819","name":"88라이트","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"10067840","name":"장미","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"10068984","name":"허밍타임","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"10073193","name":"루멘","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88017075","name":"던힐6MG","origin":"외산","date":"2004-12-30","device_type":"타사 궐련"},{"barcode":"88003559","name":"88라이트","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88006611","name":"디스","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88003504","name":"엑스포","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88003542","name":"한라산","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88006604","name":"디스플러스","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88003405","name":"하나로","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88006659","name":"시나브로","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88011011","name":"마운트클래스","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88012049","name":"디스진","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88003429","name":"심플","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88009681","name":"타임리스타임","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88011073","name":"허밍타임","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88006642","name":"에쎄클래식","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88011189","name":"레종블루(3㎎)","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88011158","name":"시즌스","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88011967","name":"에쎄프라임","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88011929","name":"에쎄아이스","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"8801116000456","name":"더원블루","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88003467","name":"레종그린(멘솔)","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88011981","name":"클라우드9(5m)","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88017099","name":"던힐1MG","origin":"외산","date":"2004-12-30","device_type":"타사 궐련"},{"barcode":"88012063","name":"타임미드","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88012087","name":"에쎄원","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88012070","name":"에쎄필드","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"88012100","name":"비젼","origin":"국산","date":"2004-12-30","device_type":"자사 궐련"},{"barcode":"823976000016","name":"노스몬큐(금연초)","origin":"국산","date":"2002-12-03","device_type":"자사 궐련"}];
+const STORAGE_ENTRIES = "outbound_scanner_entries_v1";
+const STORAGE_CUSTOM_DB = "outbound_scanner_custom_db_v1";
+
+const DEVICES = ["릴에이블 3.0", "릴 토니노 람보르기니"];
+const TEAMS = ["21", "22", "23", "24", "25"];
+const AGES = ["20대", "30대", "40대", "50대", "60대"];
+const GENDERS = ["남성", "여성", "무응답"];
+const USAGES = ["반 갑 이하", "1갑", "1갑 이상"];
+const CURRENT_DEVICES = ["일루마", "글로", "액상형", "타사 궐련", "자사 기기", "자사 궐련"];
+const DELIVERIES = ["추천인", "방판"];
+const RESULTS = ["구매 완료", "관심·체험", "보류", "단순 상담"];
+const BUY_REASONS = ["맛·향", "냄새 적음", "가격·혜택", "디자인·휴대성", "기기 성능", "지인 추천"];
+const PAIN_POINTS = ["타격감 부족", "맛 질림", "청소·관리", "배터리·고장", "가격", "신제품 호기심"];
+const AREAS = ["오피스가", "상업·번화가", "역세권", "주거·편의점 앞", "지인 소개"];
+const TIME_SLOTS = ["오전(06~11시)", "점심(11~14시)", "오후(14~18시)", "저녁(18~22시)", "심야·기타"];
+const COMP_SET = new Set(["일루마", "글로", "액상형", "타사 궐련"]);
+
+function inferDevice(name, origin) {
+  const n = (name || "").toUpperCase();
+  if (["테리아","센티아","히츠","아이코스","일루마","TEREA","HEETS","SENTIA"].some(k => n.includes(k))) return "일루마";
+  if (["네오","글로","NEO","GLO","하이퍼"].some(k => n.includes(k))) return "글로";
+  if (["릴","에임","AIIIM","AIIM","믹스","MIIX","핏","FIIT","나우","액상 카트리지"].some(k => n.includes(k))) return "자사 기기";
+  if (["액상","베이프","버블몬","VAPE","JUUL","쥴"].some(k => n.includes(k))) return "액상형";
+  return origin === "국산" ? "자사 궐련" : "타사 궐련";
+}
+
+function loadJson(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch { return fallback; }
+}
+let customDb = loadJson(STORAGE_CUSTOM_DB, []);
+let entries = loadJson(STORAGE_ENTRIES, []);
+function fullCatalog() { return [...customDb, ...BASE_CATALOG]; }
+
+const form = {
+  device: "", team: "22", age_group: "", gender: "", daily_usage: "",
+  current_devices: [], delivery_type: "", consult_result: "",
+  buy_reasons: [], pain_points: [], area_type: "",
+  prev_barcode: "", prev_brand: "", prev_origin: "",
+  lat: null, lng: null, photo_data: ""
+};
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(window.__t);
+  window.__t = setTimeout(() => el.classList.remove("show"), 2200);
+}
+
+function renderSingle(id, opts, field) {
+  const el = document.getElementById(id);
+  el.textContent = "";
+  opts.forEach(o => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip-btn" + (form[field] === o ? " selected" : "");
+    b.textContent = field === "team" ? o + "팀" : o;
+    b.onclick = () => { form[field] = form[field] === o && field !== "team" ? "" : o; renderAllChips(); };
+    el.appendChild(b);
+  });
+}
+function renderMulti(id, opts, field) {
+  const el = document.getElementById(id);
+  el.textContent = "";
+  opts.forEach(o => {
+    const on = form[field].includes(o);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip-btn" + (on ? " selected" : "");
+    b.textContent = o;
+    b.onclick = () => {
+      const i = form[field].indexOf(o);
+      if (i >= 0) form[field].splice(i, 1); else form[field].push(o);
+      renderAllChips();
+    };
+    el.appendChild(b);
+  });
+}
+function renderAllChips() {
+  renderSingle("deviceList", DEVICES, "device");
+  renderSingle("teamList", TEAMS, "team");
+  renderSingle("ageList", AGES, "age_group");
+  renderSingle("genderList", GENDERS, "gender");
+  renderSingle("usageList", USAGES, "daily_usage");
+  renderMulti("currentList", CURRENT_DEVICES, "current_devices");
+  renderSingle("deliveryList", DELIVERIES, "delivery_type");
+  renderSingle("resultList", RESULTS, "consult_result");
+  renderMulti("buyReasonList", BUY_REASONS, "buy_reasons");
+  renderMulti("painPointList", PAIN_POINTS, "pain_points");
+  renderSingle("areaList", AREAS, "area_type");
+  document.getElementById("catalogBadge").textContent = "DB " + fullCatalog().length + "개";
+}
+
+function setBcStatus(msg, kind) {
+  const el = document.getElementById("barcodeStatus");
+  el.textContent = msg;
+  el.className = "status" + (kind ? " " + kind : "");
+}
+
+function pickProduct(item) {
+  form.prev_barcode = item.barcode || "";
+  form.prev_brand = item.name || "";
+  form.prev_origin = item.origin || "";
+  document.getElementById("prevBrandInput").value = item.name || "";
+  document.getElementById("prevBarcodeInput").value = item.barcode || "";
+  document.getElementById("prevBarcodeInput").classList.add("hidden");
+  document.getElementById("bcSuggest").classList.remove("show");
+  const dt = item.device_type || inferDevice(item.name, item.origin);
+  let auto = "";
+  if (CURRENT_DEVICES.includes(dt)) {
+    if (!form.current_devices.includes(dt)) form.current_devices.push(dt);
+    renderAllChips();
+    auto = ` → '${dt}' 자동 체크됨`;
+  }
+  const picked = document.getElementById("bcPicked");
+  picked.textContent = "매칭됨: " + [item.name, item.origin, item.barcode].filter(Boolean).join(" · ") + auto;
+  picked.classList.add("show");
+  document.getElementById("barcodeClearBtn").classList.add("show");
+  setBcStatus("", "");
+}
+
+function handleDetectedCode(code) {
+  const clean = String(code || "").trim();
+  if (!clean) return;
+  if (navigator.vibrate) navigator.vibrate(80);
+  const found = fullCatalog().find(x => x.barcode === clean);
+  form.prev_barcode = clean;
+  document.getElementById("prevBarcodeInput").value = clean;
+  document.getElementById("barcodeClearBtn").classList.add("show");
+  if (found) {
+    pickProduct(found);
+    toast(found.name + " 인식 완료!");
+  } else {
+    document.getElementById("prevBarcodeInput").classList.remove("hidden");
+    setBcStatus(`바코드(${clean})는 DB에 없어요. 제품명을 입력해 제출하면 다음부터 자동 등록돼요!`, "ok");
+    document.getElementById("prevBrandInput").focus();
+    toast("신규 바코드 인식됨");
+  }
+}
+
+// Clear barcode
+document.getElementById("barcodeClearBtn").onclick = () => {
+  form.prev_barcode = ""; form.prev_brand = ""; form.prev_origin = "";
+  document.getElementById("prevBrandInput").value = "";
+  document.getElementById("prevBarcodeInput").value = "";
+  document.getElementById("prevBarcodeInput").classList.add("hidden");
+  document.getElementById("bcPicked").classList.remove("show");
+  document.getElementById("bcSuggest").classList.remove("show");
+  document.getElementById("barcodeClearBtn").classList.remove("show");
+  setBcStatus("", "");
+};
+
+// Autocomplete
+document.getElementById("prevBrandInput").addEventListener("input", ev => {
+  const q = ev.target.value.trim().toLowerCase();
+  form.prev_brand = ev.target.value.trim();
+  document.getElementById("bcPicked").classList.remove("show");
+  document.getElementById("barcodeClearBtn").classList.toggle("show", !!q || !!form.prev_barcode);
+  const wrap = document.getElementById("bcSuggest");
+  if (!q) { wrap.classList.remove("show"); return; }
+  const hits = fullCatalog().filter(x =>
+    (x.name || "").toLowerCase().includes(q) || (x.barcode || "").includes(q)
+  ).slice(0, 12);
+  wrap.textContent = "";
+  hits.forEach(item => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.innerHTML = `<span><strong>${item.name}</strong></span><span class="meta">${item.device_type || inferDevice(item.name, item.origin)} · ${item.origin || ""}</span>`;
+    b.onclick = () => pickProduct(item);
+    wrap.appendChild(b);
+  });
+  wrap.classList.toggle("show", hits.length > 0);
+});
+
+// Live Camera Barcode Scanner (BarcodeDetector API on Android Chrome)
+let scanStream = null;
+let scanRaf = null;
+let torchOn = false;
+
+async function stopScanner() {
+  if (scanRaf) { cancelAnimationFrame(scanRaf); scanRaf = null; }
+  if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+  torchOn = false;
+  document.getElementById("scannerModal").classList.remove("open");
+}
+
+document.getElementById("closeScannerBtn").onclick = stopScanner;
+document.getElementById("torchBtn").onclick = async () => {
+  if (!scanStream) return;
+  const track = scanStream.getVideoTracks()[0];
+  if (!track || !track.getCapabilities) return;
+  const caps = track.getCapabilities();
+  if (!caps.torch) { toast("이 기기는 플래시 제어를 지원하지 않아요"); return; }
+  torchOn = !torchOn;
+  try { await track.applyConstraints({ advanced: [{ torch: torchOn }] }); } catch {}
+};
+
+async function openScanner() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setBcStatus("이 브라우저에서는 실시간 카메라를 열 수 없어요. 크롬(https)에서 열어 주세요.", "err");
+    return;
+  }
+  if (!("BarcodeDetector" in window)) {
+    setBcStatus("이 브라우저는 실시간 바코드 감지를 지원하지 않아요. 옆 '촬영' 버튼이나 검색을 이용해 주세요.", "err");
+    return;
+  }
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+    const video = document.getElementById("scannerVideo");
+    video.srcObject = scanStream;
+    await video.play();
+    document.getElementById("scannerModal").classList.add("open");
+    const detector = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "qr_code"] });
+    const tick = async () => {
+      if (!scanStream) return;
+      try {
+        const codes = await detector.detect(video);
+        if (codes && codes.length) {
+          const val = codes[0].rawValue;
+          await stopScanner();
+          handleDetectedCode(val);
+          return;
+        }
+      } catch {}
+      scanRaf = requestAnimationFrame(tick);
+    };
+    scanRaf = requestAnimationFrame(tick);
+  } catch (err) {
+    await stopScanner();
+    setBcStatus("카메라 권한을 허용해 주세요. (" + (err.message || err.name) + ")", "err");
+  }
+}
+document.getElementById("openScannerBtn").onclick = openScanner;
+
+// Fallback photo scan using BarcodeDetector
+document.getElementById("photoBarcodeFallback").addEventListener("change", async ev => {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  if (!("BarcodeDetector" in window)) {
+    setBcStatus("이 브라우저는 사진 바코드 자동 인식을 지원하지 않아요.", "err");
+    ev.target.value = "";
+    return;
+  }
+  try {
+    const bmp = await createImageBitmap(file);
+    const detector = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "qr_code"] });
+    const codes = await detector.detect(bmp);
+    if (codes && codes.length) handleDetectedCode(codes[0].rawValue);
+    else setBcStatus("바코드를 찾지 못했어요. 더 가까이 선명하게 찍어 주세요.", "err");
+  } catch {
+    setBcStatus("사진 인식 중 오류가 났어요.", "err");
+  }
+  ev.target.value = "";
+});
+
+// Photo upload compression
+document.getElementById("photoInput").addEventListener("change", ev => {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  const r = new FileReader();
+  r.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      const max = 960;
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      form.photo_data = c.toDataURL("image/jpeg", 0.72);
+      document.getElementById("photoPreviewImg").src = form.photo_data;
+      document.getElementById("photoPreview").classList.add("show");
+      document.getElementById("photoDrop").classList.add("hidden");
+    };
+    img.src = r.result;
+  };
+  r.readAsDataURL(file);
+});
+document.getElementById("photoRemoveBtn").onclick = () => {
+  form.photo_data = "";
+  document.getElementById("photoInput").value = "";
+  document.getElementById("photoPreview").classList.remove("show");
+  document.getElementById("photoDrop").classList.remove("hidden");
+};
+
+// GPS
+document.getElementById("gpsBtn").onclick = () => {
+  if (!navigator.geolocation) { document.getElementById("gpsStatus").textContent = "GPS를 지원하지 않아요."; return; }
+  document.getElementById("gpsStatus").textContent = "위치 가져오는 중...";
+  navigator.geolocation.getCurrentPosition(pos => {
+    form.lat = Number(pos.coords.latitude.toFixed(6));
+    form.lng = Number(pos.coords.longitude.toFixed(6));
+    if (!document.getElementById("locationInput").value.trim()) {
+      document.getElementById("locationInput").value = `${form.lat}, ${form.lng}`;
+    }
+    document.getElementById("gpsStatus").textContent = `좌표 저장됨 (${form.lat}, ${form.lng})`;
+    document.getElementById("gpsClearBtn").classList.add("show");
+  }, err => {
+    document.getElementById("gpsStatus").textContent = "위치 권한을 허용해 주세요.";
+  }, { enableHighAccuracy: true, timeout: 10000 });
+};
+document.getElementById("gpsClearBtn").onclick = () => {
+  form.lat = null; form.lng = null;
+  document.getElementById("locationInput").value = "";
+  document.getElementById("gpsStatus").textContent = "";
+  document.getElementById("gpsClearBtn").classList.remove("show");
+};
+
+function getTimeSlot(iso) {
+  try {
+    const h = parseInt(iso.split("T")[1].split(":")[0], 10);
+    if (h >= 6 && h < 11) return "오전(06~11시)";
+    if (h >= 11 && h < 14) return "점심(11~14시)";
+    if (h >= 14 && h < 18) return "오후(14~18시)";
+    if (h >= 18 && h < 22) return "저녁(18~22시)";
+  } catch {}
+  return "심야·기타";
+}
+
+// Submit
+document.getElementById("submitBtn").onclick = () => {
+  if (!form.device) { toast("1. 기기종류를 골라 주세요"); return; }
+  if (!form.team) { toast("2. 해당팀을 골라 주세요"); return; }
+  if (!form.age_group) { toast("4. 연령대를 골라 주세요"); return; }
+  if (!form.current_devices.length) { toast("5. 현재 주력 사용 기기를 골라 주세요"); return; }
+  const now = new Date();
+  const pad = n => String(n).padStart(2, "0");
+  const iso = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  const pb = (document.getElementById("prevBarcodeInput").value || form.prev_barcode || "").trim();
+  const pn = document.getElementById("prevBrandInput").value.trim();
+
+  // Auto-learn new barcode
+  if (pb && pn && !fullCatalog().some(x => x.barcode === pb)) {
+    customDb.unshift({ barcode: pb, name: pn, origin: form.prev_origin || "직접입력", device_type: inferDevice(pn, form.prev_origin) });
+    localStorage.setItem(STORAGE_CUSTOM_DB, JSON.stringify(customDb));
+  }
+
+  entries.unshift({
+    id: Date.now(), created_at: iso, device: form.device, team: form.team,
+    age_group: form.age_group, gender: form.gender, daily_usage: form.daily_usage,
+    current_devices: [...form.current_devices], delivery_type: form.delivery_type,
+    consult_result: form.consult_result, buy_reasons: [...form.buy_reasons],
+    pain_points: [...form.pain_points], area_type: form.area_type,
+    prev_barcode: pb, prev_brand: pn, prev_origin: form.prev_origin,
+    location_name: document.getElementById("locationInput").value.trim(),
+    lat: form.lat, lng: form.lng, memo: document.getElementById("memoInput").value.trim(),
+    has_photo: !!form.photo_data
+  });
+  localStorage.setItem(STORAGE_ENTRIES, JSON.stringify(entries));
+  toast("저장 완료!");
+
+  // Reset form (keep team)
+  form.device = ""; form.age_group = ""; form.gender = ""; form.daily_usage = "";
+  form.current_devices = []; form.delivery_type = ""; form.consult_result = "";
+  form.buy_reasons = []; form.pain_points = []; form.area_type = "";
+  form.prev_barcode = ""; form.prev_brand = ""; form.prev_origin = "";
+  document.getElementById("prevBrandInput").value = "";
+  document.getElementById("prevBarcodeInput").value = "";
+  document.getElementById("prevBarcodeInput").classList.add("hidden");
+  document.getElementById("bcPicked").classList.remove("show");
+  document.getElementById("barcodeClearBtn").classList.remove("show");
+  document.getElementById("memoInput").value = "";
+  document.getElementById("photoRemoveBtn").click();
+  setBcStatus("", "");
+  renderAllChips();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+// Tabs
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.onclick = () => {
+    const t = btn.dataset.tab;
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b === btn));
+    document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "panel-" + t));
+    document.getElementById("submitBar").classList.toggle("hidden", t !== "form");
+    if (t === "trend") renderTrends();
+    if (t === "list") renderList();
+  };
+});
+
+function renderBars(id, keys, map, denom, cls) {
+  const el = document.getElementById(id);
+  el.textContent = "";
+  keys.forEach(k => {
+    const v = map[k] || 0;
+    const pct = denom > 0 ? Math.round((v / denom) * 100) : 0;
+    const row = document.createElement("div");
+    row.className = "bar-row";
+    row.innerHTML = `<div class="bar-lbl"><span>${k}</span><strong>${v}건 (${pct}%)</strong></div><div class="bar-track"><div class="bar-fill ${cls || ""}" style="width:${pct}%"></div></div>`;
+    el.appendChild(row);
+  });
+}
+
+function renderTrends() {
+  const total = entries.length;
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  const count = (fn) => { const m = {}; entries.forEach(e => { const ks = [].concat(fn(e)).filter(Boolean); ks.forEach(k => m[k] = (m[k]||0)+1); }); return m; };
+  document.getElementById("heroTotal").textContent = total;
+  document.getElementById("heroToday").textContent = entries.filter(e => (e.created_at||"").startsWith(today)).length;
+  const compN = entries.filter(e => (e.current_devices||[]).some(x => COMP_SET.has(x))).length;
+  document.getElementById("heroComp").textContent = (total ? Math.round(compN/total*100) : 0) + "%";
+  const resM = count(e => e.consult_result);
+  const resSum = Object.values(resM).reduce((a,b)=>a+b,0);
+  document.getElementById("heroConv").textContent = (resSum ? Math.round((resM["구매 완료"]||0)/resSum*100) : 0) + "%";
+
+  renderBars("chartDevices", DEVICES, count(e => e.device), total, "");
+  renderBars("chartCurrent", CURRENT_DEVICES, count(e => e.current_devices), total, "c2");
+  renderBars("chartResults", RESULTS, resM, resSum, "c3");
+  renderBars("chartAges", AGES, count(e => e.age_group), total, "c4");
+  renderBars("chartGenders", GENDERS, count(e => e.gender), total, "c5");
+  renderBars("chartBuy", BUY_REASONS, count(e => e.buy_reasons), total, "c2");
+  renderBars("chartPain", PAIN_POINTS, count(e => e.pain_points), total, "c5");
+  renderBars("chartUsage", USAGES, count(e => e.daily_usage), total, "");
+  renderBars("chartArea", AREAS, count(e => e.area_type), total, "c4");
+  renderBars("chartTime", TIME_SLOTS, count(e => getTimeSlot(e.created_at)), total, "c2");
+  renderBars("chartDelivery", DELIVERIES, count(e => e.delivery_type), total, "c3");
+  renderBars("chartTeams", TEAMS.map(t=>t+"팀"), count(e => e.team+"팀"), total, "c4");
+  const bm = count(e => e.prev_brand);
+  const topB = Object.keys(bm).sort((a,b)=>bm[b]-bm[a]).slice(0,8);
+  renderBars("chartBrands", topB, bm, total, "c5");
+}
+
+function renderList() {
+  document.getElementById("listCount").textContent = entries.length + "건 저장됨";
+  const wrap = document.getElementById("entryListWrap");
+  if (!entries.length) { wrap.textContent = "아직 저장된 내역이 없어요."; return; }
+  wrap.textContent = "";
+  entries.forEach(e => {
+    const div = document.createElement("div");
+    div.className = "entry-item";
+    div.innerHTML = `<div class="entry-top"><span>${e.device} · ${e.team}팀</span><span style="font-size:12px;color:var(--quiet);">${(e.created_at||"").replace("T"," ").slice(0,16)}</span></div>
+      <div class="entry-sub">${[e.age_group, e.gender, (e.current_devices||[]).join(", "), e.prev_brand, e.consult_result, e.delivery_type].filter(Boolean).join(" · ")}</div>`;
+    wrap.appendChild(div);
+  });
+}
+
+document.getElementById("exportCsvBtn").onclick = () => {
+  const headers = ["제출일시","시간대","기기종류","해당팀","연령대","성별","일일 소비량","상담결과","현재 주력 사용 기기","이전브랜드","이전바코드","국산/외산","관심·구매 이유","불편·전환 이유","상권 유형","추천인/방판","방문장소","위도","경도","메모"];
+  const esc = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+  const lines = [headers.map(esc).join(",")];
+  entries.forEach(e => {
+    lines.push([
+      (e.created_at||"").replace("T"," "), getTimeSlot(e.created_at), e.device, e.team,
+      e.age_group, e.gender, e.daily_usage, e.consult_result,
+      (e.current_devices||[]).join(", "), e.prev_brand, e.prev_barcode, e.prev_origin,
+      (e.buy_reasons||[]).join(", "), (e.pain_points||[]).join(", "), e.area_type,
+      e.delivery_type, e.location_name, e.lat, e.lng, e.memo
+    ].map(esc).join(","));
+  });
+  const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "outbound_scanner_data.csv";
+  a.click();
+};
+
+renderAllChips();
+</script>
+</body>
+</html>
