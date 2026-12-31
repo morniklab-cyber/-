@@ -1198,21 +1198,61 @@ button { -webkit-appearance: none; appearance: none; }
     $("locationInput").value = "";
     setGpsStatus("", "");
   }
+  // Nominatim 주소 조각을 한국어 주소 순서(시·도 → 시·군·구 → 읍·면·동 → 도로명 → 건물번호)로 조립
+  function composeKoreanAddress(a, data) {
+    a = a || {};
+    var parts = [];
+    function add(value) {
+      var v = String(value == null ? "" : value).trim();
+      if (!v) return;
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i] === v) return; // 이미 들어간 값은 중복해서 넣지 않음
+      }
+      parts.push(v);
+    }
+    function firstOf(keys) {
+      for (var i = 0; i < keys.length; i++) {
+        var v = String(a[keys[i]] == null ? "" : a[keys[i]]).trim();
+        if (v) return v;
+      }
+      return "";
+    }
+    add(firstOf(["province", "state"]));                                     // 시·도 (경기도 / 서울특별시)
+    add(firstOf(["city", "county"]));                                        // 시·군 (고양시)
+    add(firstOf(["borough", "city_district"]));                              // 구 (일산서구 / 중구)
+    add(firstOf(["town", "village", "suburb", "quarter", "neighbourhood"])); // 읍·면·동 (대화동)
+    add(firstOf(["road", "pedestrian"]));                                    // 도로명 (중앙로)
+    add(firstOf(["house_number"]));                                          // 건물번호 (123)
+    if (parts.length) return parts.join(" ").slice(0, 120);
+
+    // 주소 필드가 비어 있으면 display_name을 역순(한국 주소 순서)으로 정리해 반환
+    var dn = String((data && data.display_name) || "").trim();
+    if (!dn) return "";
+    var poi = String((data && data.name) || "").trim();
+    var tokens = dn.split(",").map(function (t) { return t.trim(); }).filter(function (t) { return t; });
+    var rest = [];
+    for (var i = 0; i < tokens.length; i++) {
+      var t = tokens[i];
+      if (t === "대한민국" || t === "South Korea" || t === "Korea") continue;
+      if (/^\d{5}$/.test(t)) continue;              // 우편번호
+      if (i === 0 && poi && t === poi) continue;    // 상호·시설명은 주소에서 뺌
+      rest.push(t);
+    }
+    rest.reverse();
+    var out = [];
+    for (var j = 0; j < rest.length; j++) {
+      if (j === 0 || rest[j] !== out[out.length - 1]) out.push(rest[j]);
+    }
+    return out.join(" ").slice(0, 120);
+  }
   async function reverseGeocode(lat, lng) {
-    var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=ko&zoom=17&lat=" + encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lng);
+    var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=ko&zoom=18&addressdetails=1&lat=" + encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lng);
     var res = await fetch(url, { headers: { "Accept": "application/json" }, cache: "no-store" });
     if (!res.ok) throw new Error("geocode " + res.status);
     var data = await res.json();
     if (!data) throw new Error("empty");
-    var a = data.address || {};
-    var parts = [];
-    var first = a.road || a.pedestrian || a.neighbourhood || a.suburb || a.quarter || "";
-    var second = a.city_district || a.borough || a.city || a.town || a.county || "";
-    if (first) parts.push(first);
-    if (second && second !== first) parts.push(second);
-    if (parts.length) return parts.join(" ").slice(0, 80);
-    var dn = String(data.display_name || "");
-    if (dn) return dn.split(",").slice(0, 3).join(",").trim().slice(0, 80);
+    var addr = composeKoreanAddress(data.address || {}, data);
+    if (addr) return addr;
     throw new Error("no address");
   }
   function onGpsClick() {
