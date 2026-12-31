@@ -339,10 +339,97 @@ button { -webkit-appearance: none; appearance: none; }
         <div class="chip-grid-5" id="teamList"></div>
       </div>
 
-      <!-- 3. 이미지 -->
+      <!-- 3. 이전 사용 스틱 -->
       <div class="card">
         <div class="q-head">
-          <h2 class="q-title">3. 이미지</h2>
+          <h2 class="q-title">3. 이전 사용 스틱</h2>
+          <span class="q-opt">선택 · 검색</span>
+        </div>
+        <p class="q-help">이름 일부를 치면 507개 제품에서 찾고, 고르면 4번 기기가 자동 체크돼요. 없으면 그대로 적어도 저장됩니다.</p>
+        <div class="search-row">
+          <input type="text" class="text-input" id="stickSearchInput" placeholder="예: 테리아, 에보, 말보로, 믹스, 메비우스" maxlength="80" autocomplete="off">
+          <button type="button" class="mini-btn" id="btnClearStick" style="display:none;">지우기</button>
+        </div>
+        <div class="stick-status" id="stickStatus"></div>
+        <div class="stick-results" id="stickResults"></div>
+        <div class="scan-row">
+          <button type="button" class="scan-btn" id="scanBtn">
+            <svg class="glyph" style="width:17px;height:17px;" aria-hidden="true"><use href="#g-scan"></use></svg>
+            <span>카메라로 바코드 스캔</span>
+          </button>
+          <input type="file" id="barcodePhotoInput" accept="image/*" capture="environment" style="display:none;">
+          <button type="button" class="scan-btn secondary" id="barcodePhotoBtn" style="display:none;">사진으로 인식</button>
+          <span class="scan-hint" id="scanHint"></span>
+        </div>
+      </div>
+
+      <!-- 4. 현재 주력 사용 기기 -->
+      <div class="card">
+        <div class="q-head">
+          <h2 class="q-title">4. 현재 주력 사용 기기</h2>
+          <span class="q-req">필수 · 복수선택</span>
+        </div>
+        <div class="opt-list" id="currentList"></div>
+      </div>
+
+      <!-- 5. 기존 제품 불편·전환 이유 -->
+      <div class="card">
+        <div class="q-head">
+          <h2 class="q-title">5. 기존 제품 불편·전환 이유</h2>
+          <span class="q-opt">선택 · 복수선택</span>
+        </div>
+        <div class="chip-grid-2" id="painPointList"></div>
+      </div>
+
+      <!-- 6. 관심·구매 이유 -->
+      <div class="card">
+        <div class="q-head">
+          <h2 class="q-title">6. 관심·구매 이유</h2>
+          <span class="q-opt">선택 · 복수선택</span>
+        </div>
+        <div class="chip-grid-2" id="buyReasonList"></div>
+      </div>
+
+      <!-- 7. 상담 결과 -->
+      <div class="card">
+        <div class="q-head">
+          <h2 class="q-title">7. 상담 결과</h2>
+          <span class="q-opt">선택</span>
+        </div>
+        <div class="chip-grid-2" id="resultList"></div>
+      </div>
+
+      <!-- 8. 연령대 -->
+      <div class="card">
+        <div class="q-head">
+          <h2 class="q-title">8. 연령대</h2>
+          <span class="q-req">필수</span>
+        </div>
+        <div class="chip-grid" id="ageList"></div>
+      </div>
+
+      <!-- 9. 성별 -->
+      <div class="card">
+        <div class="q-head">
+          <h2 class="q-title">9. 성별</h2>
+          <span class="q-opt">선택 · 비식별</span>
+        </div>
+        <div class="chip-grid-3" id="genderList"></div>
+      </div>
+
+      <!-- 10. 일일 소비량 -->
+      <div class="card">
+        <div class="q-head">
+          <h2 class="q-title">10. 일일 소비량</h2>
+          <span class="q-opt">선택</span>
+        </div>
+        <div class="chip-grid-3" id="usageList"></div>
+      </div>
+
+      <!-- 11. 이미지 -->
+      <div class="card">
+        <div class="q-head">
+          <h2 class="q-title">11. 이미지</h2>
           <span class="q-opt">선택 · 1장</span>
         </div>
         <p class="q-help">촬영하거나 갤러리에서 고르면 자동으로 줄여 저장해요(최대 1200px JPEG). <strong>이름·전화번호·상세 주소·얼굴은 꼭 가리고 찍어 주세요.</strong></p>
@@ -366,115 +453,19 @@ button { -webkit-appearance: none; appearance: none; }
         </div>
       </div>
 
-      <!-- 4. 연령대 -->
+      <!-- 12. 상권 유형 -->
       <div class="card">
         <div class="q-head">
-          <h2 class="q-title">4. 연령대</h2>
-          <span class="q-req">필수</span>
-        </div>
-        <div class="chip-grid" id="ageList"></div>
-      </div>
-
-      <!-- 5. 성별 -->
-      <div class="card">
-        <div class="q-head">
-          <h2 class="q-title">5. 성별</h2>
-          <span class="q-opt">선택 · 비식별</span>
-        </div>
-        <div class="chip-grid-3" id="genderList"></div>
-      </div>
-
-      <!-- 6. 일일 소비량 -->
-      <div class="card">
-        <div class="q-head">
-          <h2 class="q-title">6. 일일 소비량</h2>
-          <span class="q-opt">선택</span>
-        </div>
-        <div class="chip-grid-3" id="usageList"></div>
-      </div>
-
-      <!-- 7. 현재 주력 사용 기기 -->
-      <div class="card">
-        <div class="q-head">
-          <h2 class="q-title">7. 현재 주력 사용 기기</h2>
-          <span class="q-req">필수 · 복수선택</span>
-        </div>
-        <div class="opt-list" id="currentList"></div>
-      </div>
-
-      <!-- 8. 이전 사용 스틱 -->
-      <div class="card">
-        <div class="q-head">
-          <h2 class="q-title">8. 이전 사용 스틱</h2>
-          <span class="q-opt">선택 · 검색</span>
-        </div>
-        <p class="q-help">이름 일부를 치면 507개 제품에서 찾고, 고르면 7번 기기가 자동 체크돼요. 없으면 그대로 적어도 저장됩니다.</p>
-        <div class="search-row">
-          <input type="text" class="text-input" id="stickSearchInput" placeholder="예: 테리아, 에보, 말보로, 믹스, 메비우스" maxlength="80" autocomplete="off">
-          <button type="button" class="mini-btn" id="btnClearStick" style="display:none;">지우기</button>
-        </div>
-        <div class="stick-status" id="stickStatus"></div>
-        <div class="stick-results" id="stickResults"></div>
-        <div class="scan-row">
-          <button type="button" class="scan-btn" id="scanBtn">
-            <svg class="glyph" style="width:17px;height:17px;" aria-hidden="true"><use href="#g-scan"></use></svg>
-            <span>카메라로 바코드 스캔</span>
-          </button>
-          <input type="file" id="barcodePhotoInput" accept="image/*" capture="environment" style="display:none;">
-          <button type="button" class="scan-btn secondary" id="barcodePhotoBtn" style="display:none;">사진으로 인식</button>
-          <span class="scan-hint" id="scanHint"></span>
-        </div>
-      </div>
-
-      <!-- 9. 추천인 / 방판 -->
-      <div class="card">
-        <div class="q-head">
-          <h2 class="q-title">9. 추천인 / 방판</h2>
-          <span class="q-opt">선택</span>
-        </div>
-        <div class="chip-grid-2" id="deliveryList"></div>
-      </div>
-
-      <!-- 10. 상담 결과 -->
-      <div class="card">
-        <div class="q-head">
-          <h2 class="q-title">10. 상담 결과</h2>
-          <span class="q-opt">선택</span>
-        </div>
-        <div class="chip-grid-2" id="resultList"></div>
-      </div>
-
-      <!-- 11. 관심·구매 이유 -->
-      <div class="card">
-        <div class="q-head">
-          <h2 class="q-title">11. 관심·구매 이유</h2>
-          <span class="q-opt">선택 · 복수선택</span>
-        </div>
-        <div class="chip-grid-2" id="buyReasonList"></div>
-      </div>
-
-      <!-- 12. 기존 제품 불편·전환 이유 -->
-      <div class="card">
-        <div class="q-head">
-          <h2 class="q-title">12. 기존 제품 불편·전환 이유</h2>
-          <span class="q-opt">선택 · 복수선택</span>
-        </div>
-        <div class="chip-grid-2" id="painPointList"></div>
-      </div>
-
-      <!-- 13. 상권 유형 -->
-      <div class="card">
-        <div class="q-head">
-          <h2 class="q-title">13. 상권 유형</h2>
+          <h2 class="q-title">12. 상권 유형</h2>
           <span class="q-opt">선택</span>
         </div>
         <div class="chip-grid-2" id="areaList"></div>
       </div>
 
-      <!-- 14. 방문장소 -->
+      <!-- 13. 방문장소 -->
       <div class="card">
         <div class="q-head">
-          <h2 class="q-title">14. 방문장소</h2>
+          <h2 class="q-title">13. 방문장소</h2>
           <span class="q-opt">GPS · 선택</span>
         </div>
         <p class="q-help">버튼을 누르면 현재 위치 주소가 자동으로 들어가요. 점포명도 직접 덧붙일 수 있어요.</p>
@@ -487,6 +478,15 @@ button { -webkit-appearance: none; appearance: none; }
         </div>
         <input type="text" class="text-input" id="locationInput" maxlength="120" placeholder="예: 서울 중구 봉래동2가 / 점포명">
         <div class="gps-status" id="gpsStatus"></div>
+      </div>
+
+      <!-- 14. 추천인 / 방판 -->
+      <div class="card">
+        <div class="q-head">
+          <h2 class="q-title">14. 추천인 / 방판</h2>
+          <span class="q-opt">선택</span>
+        </div>
+        <div class="chip-grid-2" id="deliveryList"></div>
       </div>
 
       <!-- 15. 현장 메모 -->
@@ -1066,7 +1066,7 @@ button { -webkit-appearance: none; appearance: none; }
     if (item.device_type && CURRENT.indexOf(item.device_type) >= 0) {
       if (f.current_devices.indexOf(item.device_type) < 0) f.current_devices.push(item.device_type);
       renderOptions();
-      msg += " → 7번 '" + item.device_type + "' 자동 체크";
+      msg += " → 4번 '" + item.device_type + "' 자동 체크";
     }
     setStickStatus(msg, "ok");
   }
@@ -1402,8 +1402,8 @@ button { -webkit-appearance: none; appearance: none; }
     var f = state.form;
     if (!f.device) return showError("1. 기기종류를 선택해 주세요.");
     if (!f.team) return showError("2. 해당팀을 선택해 주세요.");
-    if (!f.age_group) return showError("4. 연령대를 선택해 주세요.");
-    if (!f.current_devices.length) return showError("7. 현재 주력 사용 기기를 1개 이상 선택해 주세요.");
+    if (!f.age_group) return showError("8. 연령대를 선택해 주세요.");
+    if (!f.current_devices.length) return showError("4. 현재 주력 사용 기기를 1개 이상 선택해 주세요.");
 
     var btn = $("submitBtn");
     btn.disabled = true;
