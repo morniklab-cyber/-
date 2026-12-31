@@ -125,9 +125,14 @@ button { -webkit-appearance: none; appearance: none; }
 .chip-btn.selected { background: var(--key); color: var(--on-key); border-color: var(--key); }
 
 .photo-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.photo-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 18px 12px; border: 1.5px dashed var(--faint); border-radius: 14px; background: var(--fill); cursor: pointer; text-align: center; }
-.photo-drop .main-lbl { font-size: 14.5px; font-weight: 800; }
-.photo-drop .sub-lbl { font-size: 12px; color: var(--quiet); }
+.photo-choice-row { display: flex; gap: 8px; }
+.photo-choice { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 68px; padding: 10px 8px; border: 1.5px solid transparent; border-radius: 14px; cursor: pointer; text-align: center; -webkit-tap-highlight-color: transparent; }
+.photo-choice .main-lbl { font-size: 14px; font-weight: 800; line-height: 1.25; }
+.photo-choice .sub-lbl { font-size: 11.5px; font-weight: 600; line-height: 1.25; opacity: .78; }
+.photo-choice .glyph { width: 22px; height: 22px; }
+.photo-choice.primary { background: var(--key); color: var(--on-key); }
+.photo-choice.secondary { background: var(--fill); color: var(--text); border: 1.5px dashed var(--faint); }
+.photo-choice:active { transform: scale(.98); }
 .photo-preview-wrap { display: none; }
 .photo-preview-wrap.show { display: block; }
 .photo-preview-box { width: 100%; border-radius: 14px; overflow: hidden; background: var(--fill); border: 1px solid var(--line); }
@@ -434,11 +439,19 @@ button { -webkit-appearance: none; appearance: none; }
         </div>
         <p class="q-help">촬영하거나 갤러리에서 고르면 자동으로 줄여 저장해요(최대 1200px JPEG). <strong>이름·전화번호·상세 주소·얼굴은 꼭 가리고 찍어 주세요.</strong></p>
         <input class="photo-input" type="file" id="photoInput" accept="image/*">
-        <label class="photo-drop" id="photoDrop" for="photoInput">
-          <svg class="glyph" style="width:24px;height:24px;color:var(--quiet);" aria-hidden="true"><use href="#g-camera"></use></svg>
-          <span class="main-lbl">사진 촬영 · 첨부하기</span>
-          <span class="sub-lbl">최대 1장 · jpg / png</span>
-        </label>
+        <input class="photo-input" type="file" id="photoCameraInput" accept="image/*" capture="environment">
+        <div class="photo-choice-row" id="photoChoiceRow">
+          <label class="photo-choice primary" id="photoCameraBtn" for="photoCameraInput">
+            <svg class="glyph" aria-hidden="true"><use href="#g-camera"></use></svg>
+            <span class="main-lbl">카메라로 직접 촬영</span>
+            <span class="sub-lbl">후면 카메라 바로 열기</span>
+          </label>
+          <label class="photo-choice secondary" id="photoDrop" for="photoInput">
+            <svg class="glyph" aria-hidden="true"><use href="#g-image"></use></svg>
+            <span class="main-lbl">앨범에서 선택</span>
+            <span class="sub-lbl">최대 1장 · jpg / png</span>
+          </label>
+        </div>
         <div class="photo-preview-wrap" id="photoPreviewWrap">
           <div class="photo-preview-box">
             <img id="photoPreviewImg" alt="첨부 사진 미리보기">
@@ -979,9 +992,26 @@ button { -webkit-appearance: none; appearance: none; }
     state.form.photo_data = "";
     state.form.photo_bytes = 0;
     $("photoInput").value = "";
+    $("photoCameraInput").value = "";
     $("photoPreviewWrap").classList.remove("show");
-    $("photoDrop").style.display = "flex";
+    $("photoChoiceRow").style.display = "flex";
     $("photoPreviewImg").removeAttribute("src");
+  }
+  function handlePhotoPick(ev) {
+    var file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    clearError();
+    compressImage(file).then(function (result) {
+      state.form.photo_data = result.dataUrl;
+      state.form.photo_bytes = result.byteLen;
+      $("photoPreviewImg").src = result.dataUrl;
+      $("photoInfo").textContent = "자동 최적화 완료 · " + result.w + "x" + result.h + " · " + Math.max(1, Math.round(result.byteLen / 1024)) + "KB";
+      $("photoChoiceRow").style.display = "none";
+      $("photoPreviewWrap").classList.add("show");
+    }).catch(function (err) {
+      clearPhoto();
+      showError(err.message || "사진을 불러오지 못했어요.");
+    });
   }
 
   // ---------- 이전 사용 스틱 검색 ----------
@@ -1917,22 +1947,8 @@ button { -webkit-appearance: none; appearance: none; }
     btn.addEventListener("click", function () { setTab(btn.getAttribute("data-tab")); });
   });
 
-  $("photoInput").addEventListener("change", function (ev) {
-    var file = ev.target.files && ev.target.files[0];
-    if (!file) return;
-    clearError();
-    compressImage(file).then(function (result) {
-      state.form.photo_data = result.dataUrl;
-      state.form.photo_bytes = result.byteLen;
-      $("photoPreviewImg").src = result.dataUrl;
-      $("photoInfo").textContent = "자동 최적화 완료 · " + result.w + "x" + result.h + " · " + Math.max(1, Math.round(result.byteLen / 1024)) + "KB";
-      $("photoDrop").style.display = "none";
-      $("photoPreviewWrap").classList.add("show");
-    }).catch(function (err) {
-      clearPhoto();
-      showError(err.message || "사진을 불러오지 못했어요.");
-    });
-  });
+  $("photoInput").addEventListener("change", handlePhotoPick);
+  $("photoCameraInput").addEventListener("change", handlePhotoPick);
   $("photoRemoveBtn").addEventListener("click", clearPhoto);
 
   $("stickSearchInput").addEventListener("input", function (ev) {
