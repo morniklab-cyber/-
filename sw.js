@@ -1,5 +1,5 @@
 /* 아웃바운드 고객 조사 PWA — 오프라인 셸 캐시 (앱 파일만 캐시, 전송 요청은 캐시하지 않음) */
-var CACHE_NAME = "outbound-pwa-shell-v8";
+var CACHE_NAME = "outbound-pwa-shell-v9";
 var SHELL_FILES = [
   "./",
   "./index.html",

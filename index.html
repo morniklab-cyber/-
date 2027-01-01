@@ -1216,10 +1216,19 @@ button { -webkit-appearance: none; appearance: none; }
   }
 
   // ---------- 위치 ----------
+  // 국토교통부 VWorld Geocoder API 2.0 개발키 (2027-01-01 발급 · 2027-07-01 만료 · 허용 도메인 morniklab-cyber.github.io)
+  var VWORLD_API_KEY = "2BE5C528-B499-44D7-906C-0E9958E5B6E0";
+  // 마지막 역지오코딩에 실제로 쓴 경로 (vworld-fetch / vworld-jsonp / nominatim) — 점검용
+  var lastGeoSource = "";
+  var lastGeoError = "";
   function setGpsStatus(text, kind) {
     var el = $("gpsStatus");
     el.textContent = text || "";
     el.className = "gps-status" + (kind ? " " + kind : "");
+  }
+  function markGeoSource(source) {
+    var el = $("gpsStatus");
+    if (el && el.dataset) el.dataset.geoSource = source || "";
   }
   function clearLocation() {
     state.form.location = "";
@@ -1227,6 +1236,7 @@ button { -webkit-appearance: none; appearance: none; }
     state.form.lng = null;
     $("locationInput").value = "";
     setGpsStatus("", "");
+    markGeoSource("");
   }
   // Nominatim 주소 조각을 한국어 주소 순서(시·도 → 시·군·구 → 읍·면·동 → 도로명 → 건물번호)로 조립
   function composeKoreanAddress(a, data) {
@@ -1275,15 +1285,140 @@ button { -webkit-appearance: none; appearance: none; }
     }
     return out.join(" ").slice(0, 120);
   }
-  async function reverseGeocode(lat, lng) {
+  // VWorld Geocoder API 2.0 요청 URL (point는 경도,위도 순서)
+  function vworldAddressUrl(lat, lng) {
+    return "https://api.vworld.kr/req/address?service=address&request=getAddress&version=2.0"
+      + "&crs=epsg:4326&point=" + Number(lng).toFixed(6) + "," + Number(lat).toFixed(6)
+      + "&format=json&type=both&zipcode=true&simple=false&key=" + VWORLD_API_KEY;
+  }
+  // VWorld text 끝의 "(법정동,건물명)" 꼬리를 떼어 낸다 (건물명 안의 "(주)" 같은 괄호는 중첩으로 처리)
+  function splitVWorldText(text) {
+    var t = String(text || "").trim();
+    if (t.charAt(t.length - 1) !== ")") return { base: t, tail: "" };
+    var depth = 0;
+    for (var i = t.length - 1; i >= 0; i--) {
+      var c = t.charAt(i);
+      if (c === ")") depth++;
+      else if (c === "(") {
+        depth--;
+        if (depth === 0) return { base: t.slice(0, i).trim(), tail: t.slice(i + 1, t.length - 1) };
+      }
+    }
+    return { base: t, tail: "" };
+  }
+  // VWorld 응답 항목 1건을 "도로명 건물번호 (건물명)" 형태로 정리
+  function formatVWorldItem(item, text) {
+    var sp = splitVWorldText(text);
+    var base = sp.base;
+    var detail = "";
+    if (sp.tail) {
+      var segs = sp.tail.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return s; });
+      if (segs.length > 1) detail = segs[segs.length - 1]; // 첫 조각은 법정동, 마지막 조각이 건물명
+    }
+    var d = String((item.structure && item.structure.detail) || "").trim();
+    if (d) detail = d;
+    if (detail && base.indexOf(detail) < 0) {
+      // "(주)" 처럼 건물명이 괄호로 시작하면 괄호를 겹치지 않게 그대로 이어 붙인다
+      if (detail.charAt(0) === "(") return base + " " + detail;
+      return base + " (" + detail + ")";
+    }
+    return base;
+  }
+  // VWorld type=both 응답에서 도로명(road) 주소를 우선 채택, 없으면 지번(parcel) 주소
+  function composeVWorldAddress(data) {
+    var resp = data && data.response;
+    if (!resp || !resp.result) return "";
+    var list = resp.result;
+    if (!Array.isArray(list)) list = [list];
+    var road = "", parcel = "";
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i] || {};
+      var type = String(item.type || "").toLowerCase();
+      var text = String(item.text || "").trim();
+      if (!text) continue;
+      var made = formatVWorldItem(item, text);
+      if (type === "road" && !road) road = made;
+      else if (type === "parcel" && !parcel) parcel = made;
+    }
+    return (road || parcel || "").slice(0, 120);
+  }
+  function fetchJsonWithTimeout(url, ms) {
+    return new Promise(function (resolve, reject) {
+      var ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+      var timer = setTimeout(function () {
+        if (ctl) { try { ctl.abort(); } catch (err) {} }
+        reject(new Error("timeout"));
+      }, ms || 4000);
+      var opts = { headers: { "Accept": "application/json" }, cache: "no-store" };
+      if (ctl) opts.signal = ctl.signal;
+      fetch(url, opts).then(function (res) {
+        clearTimeout(timer);
+        if (!res || !res.ok) { reject(new Error("http " + (res ? res.status : "?"))); return; }
+        res.json().then(resolve, function () { reject(new Error("bad json")); });
+      }, function (err) { clearTimeout(timer); reject(err); });
+    });
+  }
+  // VWorld는 브라우저 fetch(CORS)를 막아 두는 경우가 있어 JSONP(script 태그 + callback)로도 받는다
+  function jsonpJson(url, ms) {
+    return new Promise(function (resolve, reject) {
+      var cb = "__vwJsonp" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+      var script = document.createElement("script");
+      var done = false;
+      var timer = setTimeout(function () { finish(new Error("timeout")); }, ms || 6000);
+      function finish(err, data) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        try { delete window[cb]; } catch (e) { window[cb] = undefined; }
+        if (script && script.parentNode) script.parentNode.removeChild(script);
+        if (err) reject(err); else resolve(data);
+      }
+      window[cb] = function (data) { finish(null, data); };
+      script.onerror = function () { finish(new Error("script error")); };
+      script.async = true;
+      script.src = url + "&callback=" + encodeURIComponent(cb);
+      (document.head || document.body || document.documentElement).appendChild(script);
+    });
+  }
+  async function vworldReverseGeocode(lat, lng) {
+    var url = vworldAddressUrl(lat, lng);
+    var data = null;
+    // 1) fetch (CORS가 열려 있으면 이 경로로 끝)
+    try {
+      data = await fetchJsonWithTimeout(url, 4000);
+      var a1 = composeVWorldAddress(data);
+      if (a1) { lastGeoSource = "vworld-fetch"; return a1; }
+      lastGeoError = "vworld " + String((data && data.response && data.response.status) || "EMPTY");
+    } catch (e1) { lastGeoError = "vworld fetch: " + String((e1 && e1.message) || e1); }
+    // 2) CORS 등으로 fetch가 막히면 JSONP로 재시도
+    try {
+      data = await jsonpJson(url, 6000);
+      var a2 = composeVWorldAddress(data);
+      if (a2) { lastGeoSource = "vworld-jsonp"; return a2; }
+      lastGeoError = "vworld jsonp " + String((data && data.response && data.response.status) || "EMPTY");
+    } catch (e2) { lastGeoError += " / jsonp: " + String((e2 && e2.message) || e2); }
+    throw new Error(lastGeoError || "vworld failed");
+  }
+  // 백업: OpenStreetMap Nominatim
+  async function nominatimReverseGeocode(lat, lng) {
     var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=ko&zoom=18&addressdetails=1&lat=" + encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lng);
     var res = await fetch(url, { headers: { "Accept": "application/json" }, cache: "no-store" });
     if (!res.ok) throw new Error("geocode " + res.status);
     var data = await res.json();
     if (!data) throw new Error("empty");
     var addr = composeKoreanAddress(data.address || {}, data);
-    if (addr) return addr;
+    if (addr) { lastGeoSource = "nominatim"; return addr; }
     throw new Error("no address");
+  }
+  // 역지오코딩: VWorld Geocoder API 2.0 우선 → 실패(오류·CORS·타임아웃) 시 OpenStreetMap Nominatim 백업
+  async function reverseGeocode(lat, lng) {
+    lastGeoSource = "";
+    lastGeoError = "";
+    try {
+      var addr = await vworldReverseGeocode(lat, lng);
+      if (addr) return addr;
+    } catch (e) { /* VWorld 실패 → Nominatim 백업 */ }
+    return nominatimReverseGeocode(lat, lng);
   }
   function onGpsClick() {
     if (!navigator.geolocation) {
@@ -1298,17 +1433,21 @@ button { -webkit-appearance: none; appearance: none; }
     navigator.geolocation.getCurrentPosition(function (pos) {
       var lat = Number(pos.coords.latitude.toFixed(6));
       var lng = Number(pos.coords.longitude.toFixed(6));
+      var acc = Number(pos.coords.accuracy);
+      var accText = (isFinite(acc) && acc > 0) ? ("오차 ±" + Math.round(acc) + "m") : "오차 정보 없음";
       state.form.lat = lat;
       state.form.lng = lng;
       reverseGeocode(lat, lng).then(function (addr) {
         state.form.location = addr;
         $("locationInput").value = addr;
-        setGpsStatus("GPS 기록됨 (" + lat.toFixed(5) + ", " + lng.toFixed(5) + ") · 주소는 직접 고쳐도 돼요.", "ok");
+        setGpsStatus("위치 확인됨 (" + accText + " · " + lat.toFixed(5) + ", " + lng.toFixed(5) + ") · 주소는 직접 고쳐도 돼요.", "ok");
+        markGeoSource(lastGeoSource);
       }).catch(function () {
         var fallback = lat.toFixed(5) + ", " + lng.toFixed(5);
         state.form.location = fallback;
         $("locationInput").value = fallback;
-        setGpsStatus("좌표만 기록됐어요. 주소·점포명은 직접 덧붙여 주세요.", "ok");
+        setGpsStatus("좌표만 기록됐어요 (" + accText + "). 주소·점포명은 직접 덧붙여 주세요.", "ok");
+        markGeoSource(lastGeoSource || "coords-only");
       }).then(function () {
         btn.disabled = false;
         btnText.textContent = "다시 위치 확인";
@@ -1320,7 +1459,7 @@ button { -webkit-appearance: none; appearance: none; }
       setGpsStatus(msg, "err");
       btn.disabled = false;
       btnText.textContent = "현재 위치로 입력";
-    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
   }
 
   // ---------- 전송 ----------
