@@ -491,7 +491,7 @@ button { -webkit-appearance: none; appearance: none; }
         </div>
         <input type="text" class="text-input" id="locationInput" maxlength="120" placeholder="예: 서울 중구 봉래동2가 / 점포명">
         <div class="gps-status" id="gpsStatus"></div>
-        <p class="q-help" id="gpsWifiHint" style="margin:8px 0 0;">와이파이를 켜면 실내에서 위치가 더 정확해져요.</p>
+        <p class="q-help" id="gpsWifiHint" style="margin:8px 0 0;">실내·와이파이 환경에서는 주소가 다르게 나올 수 있습니다.</p>
       </div>
 
       <!-- 14. 추천인 / 방판 -->
@@ -1434,20 +1434,18 @@ button { -webkit-appearance: none; appearance: none; }
     navigator.geolocation.getCurrentPosition(function (pos) {
       var lat = Number(pos.coords.latitude.toFixed(6));
       var lng = Number(pos.coords.longitude.toFixed(6));
-      var acc = Number(pos.coords.accuracy);
-      var accText = (isFinite(acc) && acc > 0) ? ("오차 ±" + Math.round(acc) + "m") : "오차 정보 없음";
       state.form.lat = lat;
       state.form.lng = lng;
       reverseGeocode(lat, lng).then(function (addr) {
         state.form.location = addr;
         $("locationInput").value = addr;
-        setGpsStatus("위치 확인됨 (" + accText + " · " + lat.toFixed(5) + ", " + lng.toFixed(5) + ") · 주소는 직접 고쳐도 돼요.", "ok");
+        setGpsStatus("위치 확인됨 (" + lat.toFixed(5) + ", " + lng.toFixed(5) + ") · 주소는 직접 고쳐도 돼요.", "ok");
         markGeoSource(lastGeoSource);
       }).catch(function () {
         var fallback = lat.toFixed(5) + ", " + lng.toFixed(5);
         state.form.location = fallback;
         $("locationInput").value = fallback;
-        setGpsStatus("좌표만 기록됐어요 (" + accText + "). 주소·점포명은 직접 덧붙여 주세요.", "ok");
+        setGpsStatus("좌표만 기록됐어요. 주소·점포명은 직접 덧붙여 주세요.", "ok");
         markGeoSource(lastGeoSource || "coords-only");
       }).then(function () {
         btn.disabled = false;
