@@ -1283,16 +1283,6 @@ button { -webkit-appearance: none; appearance: none; }
     var btn = $("naverMapBtn");
     if (btn) btn.setAttribute("href", url);
   }
-  // GPS 버튼으로 주소를 받은 직후 네이버 지도를 새 탭으로 자동 오픈 (팝업 차단 시 null/false)
-  function openNaverMapAuto() {
-    var url = buildNaverMapUrl();
-    if (!url) return false;
-    try {
-      return !!window.open(url, "_blank", "noopener,noreferrer");
-    } catch (err) {
-      return false;
-    }
-  }
   // Nominatim 주소 조각을 한국어 주소 순서(시·도 → 시·군·구 → 읍·면·동 → 도로명 → 건물번호)로 조립
   function composeKoreanAddress(a, data) {
     a = a || {};
@@ -1495,16 +1485,14 @@ button { -webkit-appearance: none; appearance: none; }
         state.form.location = addr;
         $("locationInput").value = addr;
         refreshNaverMapBtn();
-        var opened = openNaverMapAuto();
-        setGpsStatus("위치 확인됨 (" + lat.toFixed(5) + ", " + lng.toFixed(5) + ") · 주소는 직접 고쳐도 돼요." + (opened ? "" : " · 팝업이 차단되면 아래 버튼으로 열어 주세요."), "ok");
+        setGpsStatus("위치 확인됨 (" + lat.toFixed(5) + ", " + lng.toFixed(5) + ") · 주소는 직접 고쳐도 돼요.", "ok");
         markGeoSource(lastGeoSource);
       }).catch(function () {
         var fallback = lat.toFixed(5) + ", " + lng.toFixed(5);
         state.form.location = fallback;
         $("locationInput").value = fallback;
         refreshNaverMapBtn();
-        var opened2 = openNaverMapAuto();
-        setGpsStatus("좌표만 기록됐어요. 주소·점포명은 직접 덧붙여 주세요." + (opened2 ? "" : " · 팝업이 차단되면 아래 버튼으로 열어 주세요."), "ok");
+        setGpsStatus("좌표만 기록됐어요. 주소·점포명은 직접 덧붙여 주세요.", "ok");
         markGeoSource(lastGeoSource || "coords-only");
       }).then(function () {
         btn.disabled = false;
