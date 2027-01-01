@@ -166,6 +166,9 @@ button { -webkit-appearance: none; appearance: none; }
 .gps-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 0 12px; border-radius: 12px; border: 0; background: var(--key); color: var(--on-key); font-size: 14px; font-weight: 800; cursor: pointer; }
 .gps-btn:disabled { opacity: .6; }
 .gps-clear { flex-shrink: 0; min-height: 46px; padding: 0 13px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); color: var(--quiet); font-size: 13px; font-weight: 700; cursor: pointer; }
+.naver-map-btn { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; margin-top: 8px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--fill); color: var(--text); font-size: 13.5px; font-weight: 800; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.naver-map-btn .glyph { width: 16px; height: 16px; color: var(--accent); }
+.naver-map-btn.disabled { opacity: .42; cursor: not-allowed; }
 .gps-status { margin-top: 7px; font-size: 12.5px; color: var(--quiet); line-height: 1.45; }
 .gps-status.ok { color: var(--green); font-weight: 700; }
 .gps-status.err { color: var(--red); font-weight: 700; }
@@ -491,6 +494,10 @@ button { -webkit-appearance: none; appearance: none; }
         </div>
         <input type="text" class="text-input" id="locationInput" maxlength="120" placeholder="예: 서울 중구 봉래동2가 / 점포명">
         <div class="gps-status" id="gpsStatus"></div>
+        <a class="naver-map-btn disabled" id="naverMapBtn" aria-disabled="true" tabindex="-1" target="_blank" rel="noopener noreferrer">
+          <svg class="glyph" aria-hidden="true"><use href="#g-pin"></use></svg>
+          <span>네이버 지도에서 보기</span>
+        </a>
         <p class="q-help" id="gpsWifiHint" style="margin:8px 0 0;">실내·와이파이 환경에서는 주소가 다르게 나올 수 있습니다.</p>
       </div>
 
@@ -1238,6 +1245,53 @@ button { -webkit-appearance: none; appearance: none; }
     $("locationInput").value = "";
     setGpsStatus("", "");
     markGeoSource("");
+    refreshNaverMapBtn();
+  }
+  // 네이버 지도 검색 URL — 입력란 값(주소·점포명) 우선, 비어 있으면 마지막 GPS 좌표(위도,경도)
+  function buildNaverMapUrl() {
+    var input = $("locationInput");
+    var addr = ((input && input.value) || "").trim();
+    if (addr) return "https://map.naver.com/p/search/" + encodeURIComponent(addr);
+    if (state.form.lat != null && state.form.lng != null) {
+      return "https://map.naver.com/p/search/" + encodeURIComponent(state.form.lat + "," + state.form.lng);
+    }
+    return "";
+  }
+  function refreshNaverMapBtn() {
+    var btn = $("naverMapBtn");
+    if (!btn) return;
+    var url = buildNaverMapUrl();
+    if (url) {
+      btn.setAttribute("href", url);
+      btn.classList.remove("disabled");
+      btn.setAttribute("aria-disabled", "false");
+      btn.removeAttribute("tabindex");
+    } else {
+      btn.removeAttribute("href");
+      btn.classList.add("disabled");
+      btn.setAttribute("aria-disabled", "true");
+      btn.setAttribute("tabindex", "-1");
+    }
+  }
+  function onNaverMapClick(ev) {
+    var url = buildNaverMapUrl();
+    if (!url) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      setGpsStatus("먼저 위치 확인을 누르거나 주소를 입력해 주세요.", "err");
+      return;
+    }
+    var btn = $("naverMapBtn");
+    if (btn) btn.setAttribute("href", url);
+  }
+  // GPS 버튼으로 주소를 받은 직후 네이버 지도를 새 탭으로 자동 오픈 (팝업 차단 시 null/false)
+  function openNaverMapAuto() {
+    var url = buildNaverMapUrl();
+    if (!url) return false;
+    try {
+      return !!window.open(url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      return false;
+    }
   }
   // Nominatim 주소 조각을 한국어 주소 순서(시·도 → 시·군·구 → 읍·면·동 → 도로명 → 건물번호)로 조립
   function composeKoreanAddress(a, data) {
@@ -1436,16 +1490,21 @@ button { -webkit-appearance: none; appearance: none; }
       var lng = Number(pos.coords.longitude.toFixed(6));
       state.form.lat = lat;
       state.form.lng = lng;
+      refreshNaverMapBtn();
       reverseGeocode(lat, lng).then(function (addr) {
         state.form.location = addr;
         $("locationInput").value = addr;
-        setGpsStatus("위치 확인됨 (" + lat.toFixed(5) + ", " + lng.toFixed(5) + ") · 주소는 직접 고쳐도 돼요.", "ok");
+        refreshNaverMapBtn();
+        var opened = openNaverMapAuto();
+        setGpsStatus("위치 확인됨 (" + lat.toFixed(5) + ", " + lng.toFixed(5) + ") · 주소는 직접 고쳐도 돼요." + (opened ? "" : " · 팝업이 차단되면 아래 버튼으로 열어 주세요."), "ok");
         markGeoSource(lastGeoSource);
       }).catch(function () {
         var fallback = lat.toFixed(5) + ", " + lng.toFixed(5);
         state.form.location = fallback;
         $("locationInput").value = fallback;
-        setGpsStatus("좌표만 기록됐어요. 주소·점포명은 직접 덧붙여 주세요.", "ok");
+        refreshNaverMapBtn();
+        var opened2 = openNaverMapAuto();
+        setGpsStatus("좌표만 기록됐어요. 주소·점포명은 직접 덧붙여 주세요." + (opened2 ? "" : " · 팝업이 차단되면 아래 버튼으로 열어 주세요."), "ok");
         markGeoSource(lastGeoSource || "coords-only");
       }).then(function () {
         btn.disabled = false;
@@ -2130,7 +2189,8 @@ button { -webkit-appearance: none; appearance: none; }
 
   $("gpsBtn").addEventListener("click", onGpsClick);
   $("gpsClearBtn").addEventListener("click", clearLocation);
-  $("locationInput").addEventListener("input", function (ev) { state.form.location = ev.target.value; });
+  $("naverMapBtn").addEventListener("click", onNaverMapClick);
+  $("locationInput").addEventListener("input", function (ev) { state.form.location = ev.target.value; refreshNaverMapBtn(); });
 
   $("surveyForm").addEventListener("submit", onSubmit);
   $("nextEntryBtn").addEventListener("click", function () {
@@ -2201,6 +2261,7 @@ button { -webkit-appearance: none; appearance: none; }
 
   // ---------- 시작 ----------
   renderOptions();
+  refreshNaverMapBtn();
   setScanUi();
   updateQueueUI();
   setTab(["form", "trend", "list"].indexOf(state.tab) >= 0 ? state.tab : "form");
