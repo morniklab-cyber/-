@@ -1,7 +1,7 @@
 {
-  "name": "아웃바운드 고객 조사",
-  "short_name": "아웃바운드 조사",
-  "description": "릴 2종 아웃바운드 고객 조사 현장 기록 (21~25팀)",
+  "name": "릴 필드 리포트",
+  "short_name": "릴 필드 리포트",
+  "description": "릴 2종 현장 기록 (21~25팀)",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "./index.html",
